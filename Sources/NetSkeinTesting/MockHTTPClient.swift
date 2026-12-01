@@ -54,18 +54,26 @@ extension MockHTTPClient: HTTPTransport {
     /// Records `request` and answers it from the next matching stub, after its validator and
     /// delay.
     ///
+    /// Like the real transport, it refuses a request that can't be sent as built, before
+    /// anything else happens, and doesn't record it: a header name that isn't an HTTP token, a
+    /// header value with a control character other than a tab, such as a line break, or a
+    /// `TRACE` request with a body (RFC 9110 sections 5.1, 5.5 and 9.3.8). It throws the same
+    /// errors AsyncHTTPClient does, so the client reports them as `invalidRequest`.
+    ///
     /// - Parameters:
     ///   - request: The request to answer.
     ///   - timeout: Ignored. A stub's delay is not cut short by it.
     ///   - logger: Ignored.
     /// - Returns: The stub's response, with its whole body.
-    /// - Throws: An `invalidRequest` when no stub matches, the stub's error, or the error its
-    ///   validator throws.
+    /// - Throws: An `invalidRequest` when no stub matches or the request can't be sent as built,
+    ///   the stub's error, or the error its validator throws.
     public func execute(
         _ request: HTTPClientRequest,
         timeout: TimeAmount,
         logger: Logger? = nil
     ) async throws -> HTTPClientResponse {
+        try Self.refuseInvalid(request)
+
         received.withLockedValue { $0.append(request) }
         let key = "[\(request.method.rawValue)]\(request.url)"
 
@@ -124,5 +132,47 @@ extension MockHTTPClient: HTTPTransport {
         if let closure = onShutdown.withLockedValue({ $0 }) {
             try await closure()
         }
+    }
+}
+
+// MARK: - Validation
+
+extension MockHTTPClient {
+    /// The checks AsyncHTTPClient makes before it sends a request, which a stub would otherwise
+    /// let through.
+    private static func refuseInvalid(_ request: HTTPClientRequest) throws {
+        let invalidNames = request.headers.compactMap { name, _ in
+            name.utf8.allSatisfy(isTokenCharacter) ? nil : name
+        }
+        guard invalidNames.isEmpty else {
+            throw HTTPClientError.invalidHeaderFieldNames(invalidNames)
+        }
+
+        let invalidValues = request.headers.compactMap { _, value in
+            value.utf8.allSatisfy(isFieldValueByte) ? nil : value
+        }
+        guard invalidValues.isEmpty else {
+            throw HTTPClientError.invalidHeaderFieldValues(invalidValues)
+        }
+
+        if request.method == .TRACE, request.body != nil {
+            throw HTTPClientError.traceRequestWithBody
+        }
+    }
+
+    /// RFC 9110 section 5.6.2: a letter, a digit, or one of ``!#$%&'*+-.^_`|~``.
+    private static func isTokenCharacter(_ byte: UInt8) -> Bool {
+        switch byte {
+        case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"),
+            UInt8(ascii: "0")...UInt8(ascii: "9"):
+            true
+        default:
+            "!#$%&'*+-.^_`|~".utf8.contains(byte)
+        }
+    }
+
+    /// RFC 9110 section 5.5: everything but ASCII control characters, except a tab.
+    private static func isFieldValueByte(_ byte: UInt8) -> Bool {
+        byte == UInt8(ascii: "\t") || !(byte <= 0x1F || byte == 0x7F)
     }
 }

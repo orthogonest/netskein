@@ -54,3 +54,18 @@ struct HTTPStubTests {
     }
 
 }
+
+// MARK: - Header Names
+
+extension HTTPStubTests {
+    @Test("HTTPStubTests: Verify a response header name that is not ASCII does not trap")
+    func headerWithNonASCIIName() {
+        let stub = HTTPStub.get("https://example.com").header("X-Ünï", "v")
+
+        guard case let .response(_, headers, _) = stub.outcome else {
+            Issue.record("Expected a response")
+            return
+        }
+        #expect(headers["X-?n?"] == ["v"])
+    }
+}

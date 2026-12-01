@@ -185,3 +185,98 @@ struct MockHTTPClientTests {
         #expect(true)  // Confirms control flow transitions perfectly without crashing
     }
 }
+
+// MARK: - Validation
+
+extension MockHTTPClientTests {
+    private func request(
+        _ method: HTTPMethod = .GET,
+        headers: [(String, String)] = []
+    ) -> HTTPClientRequest {
+        var request = HTTPClientRequest(url: "https://example.com")
+        request.method = method
+        for (name, value) in headers { request.headers.add(name: name, value: value) }
+        return request
+    }
+
+    @Test(
+        "MockHTTPClientTests: Verify a header name that is not a token is refused and not recorded",
+        arguments: ["X Bad", "X:Bad", "X/Bad", "X(Bad)", "X\"Bad"]
+    )
+    func executeRefusesInvalidHeaderName(name: String) async {
+        let client = MockHTTPClient(stubs: [.get("https://example.com")])
+
+        await #expect(throws: HTTPClientError.invalidHeaderFieldNames([name])) {
+            _ = try await client.execute(request(headers: [(name, "v")]), timeout: .seconds(1))
+        }
+        #expect(client.requests.isEmpty)
+    }
+
+    @Test(
+        "MockHTTPClientTests: Verify a header value with a control character is refused",
+        arguments: ["a\r\nInjected: 1", "a\nb", "a\rb", "a\u{0}b", "a\u{1}b", "a\u{7F}b"]
+    )
+    func executeRefusesInvalidHeaderValue(value: String) async {
+        let client = MockHTTPClient(stubs: [.get("https://example.com")])
+
+        await #expect(throws: HTTPClientError.invalidHeaderFieldValues([value])) {
+            let invalid = request(headers: [("X-Test", value)])
+            _ = try await client.execute(invalid, timeout: .seconds(1))
+        }
+        #expect(client.requests.isEmpty)
+    }
+
+    @Test("MockHTTPClientTests: Verify tokens, tabs and non-ASCII values are accepted")
+    func executeAcceptsValidHeaders() async throws {
+        let client = MockHTTPClient(stubs: [.get("https://example.com")])
+        let headers = [
+            ("X-Test", "a\tb"), ("X-Empty", ""), ("X-Accent", "café ✓"),
+            ("!#$%&'*+-.^_`|~AZaz09", "v"),
+        ]
+
+        let response = try await client.execute(request(headers: headers), timeout: .seconds(1))
+
+        #expect(response.status == .ok)
+        #expect(client.requests.count == 1)
+    }
+
+    @Test("MockHTTPClientTests: Verify a TRACE request with a body is refused")
+    func executeRefusesTraceWithBody() async {
+        let client = MockHTTPClient(stubs: [.request(.TRACE, url: "https://example.com")])
+        var traced = request(.TRACE)
+        traced.body = .bytes(ByteBuffer(string: "x"))
+
+        await #expect(throws: HTTPClientError.traceRequestWithBody) {
+            _ = try await client.execute(traced, timeout: .seconds(1))
+        }
+        #expect(client.requests.isEmpty)
+    }
+
+    @Test("MockHTTPClientTests: Verify a TRACE request without a body is accepted")
+    func executeAcceptsTraceWithoutBody() async throws {
+        let client = MockHTTPClient(stubs: [.request(.TRACE, url: "https://example.com")])
+
+        let response = try await client.execute(request(.TRACE), timeout: .seconds(1))
+
+        #expect(response.status == .ok)
+    }
+
+    @Test(
+        "MockHTTPClientTests: Verify a client reports a refused request as invalidRequest, once"
+    )
+    func clientReportsRefusedRequestAsInvalidRequest() async throws {
+        let client = NetSkeinClient.testing()
+            .retryPolicy(.standard(backoff: .immediate))
+            .addStub(.get("https://example.com"))
+            .build()
+
+        do {
+            _ = try await client.get("https://example.com").header("X-Test", "a\r\nb").send()
+            Issue.record("Expected invalidRequest")
+        } catch {
+            #expect(error.kind == .invalidRequest)
+        }
+
+        #expect(client.mock?.requests.isEmpty == true)
+    }
+}
