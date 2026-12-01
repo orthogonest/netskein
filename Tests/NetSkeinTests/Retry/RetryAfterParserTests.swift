@@ -39,6 +39,31 @@ struct RetryAfterParserTests {
         #expect(RetryAfterParser.parseDelay(from: headers) == .nanoseconds(0))
     }
 
+    @Test("RetryAfterParserTests: Verifies an HTTP-date counts from the response Date")
+    func testRetryAfterDateUsesServerDate() {
+        // The local clock is hours away from the server's: only the 30 seconds between the
+        // server's Date and its Retry-After matter
+        let serverNow = Date(timeIntervalSince1970: 1_700_000_000)
+        let localNow = serverNow.addingTimeInterval(6 * 3600)
+        let headers: HTTPHeaders = [
+            "Date": HTTPDate.string(from: serverNow),
+            "Retry-After": HTTPDate.string(from: serverNow.addingTimeInterval(30)),
+        ]
+
+        #expect(RetryAfterParser.parseDelay(from: headers, now: localNow) == .seconds(30))
+    }
+
+    @Test("RetryAfterParserTests: Verifies an unreadable response Date uses the local clock")
+    func testRetryAfterDateWithBadServerDate() {
+        let localNow = Date(timeIntervalSince1970: 1_700_000_000)
+        let headers: HTTPHeaders = [
+            "Date": "not a date",
+            "Retry-After": HTTPDate.string(from: localNow.addingTimeInterval(45)),
+        ]
+
+        #expect(RetryAfterParser.parseDelay(from: headers, now: localNow) == .seconds(45))
+    }
+
     @Test("RetryAfterParserTests: Verifies a date centuries away is capped instead of crashing")
     func testRetryAfterFarFutureDate() {
         let headers: HTTPHeaders = ["Retry-After": "Fri, 31 Dec 9999 23:59:59 GMT"]

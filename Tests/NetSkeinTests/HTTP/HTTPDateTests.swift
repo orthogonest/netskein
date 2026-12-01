@@ -19,6 +19,24 @@ struct HTTPDateTests {
         #expect(HTTPDate.parse("0") == nil)
         #expect(HTTPDate.parse("") == nil)
         #expect(HTTPDate.parse("2026-10-31T10:00:00Z") == nil)
+        #expect(HTTPDate.parse("-1") == nil)
+        #expect(HTTPDate.parse("Sunday, 99-Foo-94 08:49:37 GMT") == nil)
+    }
+
+    @Test(
+        "HTTPDateTests: RFC 9110 §5.6.7 reads a two-digit year within 50 years ahead as the future",
+        arguments: [
+            ("94", 1994), ("90", 1990), ("76", 2076), ("60", 2060), ("26", 2026), ("00", 2000),
+        ]
+    )
+    func testTwoDigitYear(twoDigits: String, year: Int) {
+        // 2026-12-01 12:00 UTC: 2076-11-06 is within 50 years ahead, 2090 is not
+        let now = Date(timeIntervalSince1970: 1_796_126_400)
+        let expected = testUTCDate(year, 11, 6, 8).addingTimeInterval(49 * 60 + 37)
+
+        let parsed = HTTPDate.parse("Sunday, 06-Nov-\(twoDigits) 08:49:37 GMT", now: now)
+
+        #expect(parsed == expected)
     }
 }
 

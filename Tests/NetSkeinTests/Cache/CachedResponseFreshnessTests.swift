@@ -42,6 +42,26 @@ extension CachedResponseFreshnessTests {
         #expect(cached.age(at: received.addingTimeInterval(10)) == 42)
     }
 
+    @Test(
+        "CachedResponseFreshnessTests: RFC 9111 §1.2.2 an Age above 2^31 counts as 2^31",
+        arguments: ["2147483649", "99999999999999999999"]
+    )
+    func testAgeOverflowIsCapped(age: String) {
+        let cached = entry(["Age": age])
+
+        #expect(cached.age(at: received) == 2_147_483_648)
+    }
+
+    @Test(
+        "CachedResponseFreshnessTests: an Age that is not a run of digits counts as 0",
+        arguments: ["", "-5", "+5", "5s", "1.5", "abc"]
+    )
+    func testInvalidAgeIsZero(age: String) {
+        let cached = entry(["Age": age])
+
+        #expect(cached.age(at: received) == 0)
+    }
+
     @Test("CachedResponseFreshnessTests: §4.2.3 apparent age comes from the Date header")
     func testApparentAge() {
         let cached = entry(["Date": httpDate(received.addingTimeInterval(-100)), "Age": "-5"])
