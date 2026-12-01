@@ -72,10 +72,13 @@ extension DownloadOperation {
     }
 
     /// Remembers the server's validator and rejects responses that cannot be written.
+    ///
+    /// - Returns: The range a `206` says it carries, or `nil` for any other response and for a
+    ///   `206` without a `Content-Range`.
     private mutating func accept(
         _ response: HTTPClientResponse,
         logger: Logger
-    ) throws(NetSkeinError) {
+    ) throws(NetSkeinError) -> ContentRange? {
         validator = HTTPValidator(response.headers).ifRange
 
         // 416 Range Not Satisfiable: start the file over so the retry downloads it in full
@@ -89,12 +92,43 @@ extension DownloadOperation {
         guard response.status.code >= 200 && response.status.code < 300 else {
             throw .badStatus(response.status)
         }
+
+        // RFC 9110 section 15.3.7: a 206 says which bytes it carries. Appending a body that
+        // starts anywhere but where the file ends would corrupt the file. A 206 without
+        // Content-Range is a server mistake that is still appended, as it has always been
+        guard
+            response.status == .partialContent,
+            let contentRange = response.headers.first(name: "Content-Range")
+        else { return nil }
+
+        let expectedStart = existingBytes > 0 && canResume ? existingBytes : 0
+        guard
+            let range = ContentRangeParser.parseRange(from: contentRange),
+            range.first == expectedStart
+        else {
+            logger.warning(
+                """
+                Content-Range \(contentRange) does not start at byte \(expectedStart). \
+                Truncating file to byte 0.
+                """
+            )
+            FileManager.default.createFile(atPath: path, contents: nil)
+            validator = nil
+            throw .custom(
+                kind: .invalidPayload,
+                message:
+                    "The server sent Content-Range \(contentRange), but the download "
+                    + "continues at byte \(expectedStart)."
+            )
+        }
+        return range
     }
 
     /// Writes the body to the file: appending after a `206 Partial Content`, otherwise
     /// starting the file over.
     private func writeBody(
         of response: HTTPClientResponse,
+        range: ContentRange?,
         logger: Logger
     ) async throws(NetSkeinError) {
         let fileHandle: FileHandle
@@ -115,11 +149,9 @@ extension DownloadOperation {
                 fileHandle = handle
                 receivedBytes = existingBytes
 
-                let contentRange = response.headers.first(name: "Content-Range")
-                let parsedTotal = ContentRangeParser.parseTotalBytes(from: contentRange)
                 let contentLength = response.headers.first(name: "Content-Length")
                     .flatMap(Int64.init)
-                totalExpectedBytes = parsedTotal ?? contentLength.map { $0 + existingBytes }
+                totalExpectedBytes = range?.total ?? contentLength.map { $0 + existingBytes }
             }
             // Server returned 200 OK -> Truncate/create fresh from byte 0
             else {
@@ -211,8 +243,13 @@ extension DownloadOperation: RequestOperation {
     mutating func prepareAttempt() -> AttemptSetup {
         existingBytes = resumableFileSize()
 
+        // The file should hold the bytes the server stores, so ask for no compression. A
+        // compressed response would be saved decompressed, its length would no longer match the
+        // progress total, and a resumed Range would count compressed bytes in a decompressed file
+        let defaults: HTTPHeaders = ["Accept-Encoding": "identity"]
+
         guard existingBytes > 0 && canResume else {
-            return AttemptSetup(description: "file download")
+            return AttemptSetup(description: "file download", defaultHeaders: defaults)
         }
 
         var headers: HTTPHeaders = ["Range": "bytes=\(existingBytes)-"]
@@ -228,6 +265,7 @@ extension DownloadOperation: RequestOperation {
         return AttemptSetup(
             description: "download resumption from byte \(existingBytes)",
             extraHeaders: headers,
+            defaultHeaders: defaults,
             warning: warning
         )
     }
@@ -235,8 +273,8 @@ extension DownloadOperation: RequestOperation {
     /// Remembers the server's validator, rejects responses that cannot be written, and writes
     /// the rest.
     mutating func handle(_ response: HTTPClientResponse, logger: Logger) async throws -> Output {
-        try accept(response, logger: logger)
-        try await writeBody(of: response, logger: logger)
+        let range = try accept(response, logger: logger)
+        try await writeBody(of: response, range: range, logger: logger)
         writtenStatus = response.status
         writtenHeaders = response.headers
     }

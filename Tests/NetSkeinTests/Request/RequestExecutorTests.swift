@@ -461,6 +461,146 @@ extension RequestExecutorTests {
         #expect(fullFileString == "0123456789ABCDE")
     }
 
+    @Test(
+        "RequestExecutorTests: Verifies a 206 that does not start where the file ends fails without appending",
+        arguments: [
+            "bytes 0-4/15",  // restarts at the beginning
+            "bytes 11-15/16",  // skips a byte
+            "items 10-14/15",  // not bytes
+            "garbage",  // cannot be read at all
+        ]
+    )
+    func testDownloadRejectsMismatchedContentRange(contentRange: String) async throws {
+        let destURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("test_resume_mismatch_\(UUID().uuidString).bin")
+        defer { try? FileManager.default.removeItem(at: destURL) }
+        try Data("0123456789".utf8).write(to: destURL)
+
+        let stub = HTTPStub(
+            method: .GET,
+            url: "https://api.example.com/file.bin",
+            outcome: .response(
+                status: .partialContent,
+                headers: ["Content-Range": contentRange],
+                body: ByteBuffer(string: "ABCDE")
+            )
+        )
+        let client = NetSkeinClient.testing().addStub(stub).build()
+        let executor = makeExecutor(
+            client: client,
+            url: "https://api.example.com/file.bin",
+            retryPolicy: .disabled
+        )
+
+        do {
+            try await executor.download(to: destURL.path, resumption: .ifPossible(validator: nil))
+            Issue.record("Expected an invalidPayload error")
+        } catch {
+            #expect(error.kind == .invalidPayload)
+        }
+
+        // Nothing was appended, and the file starts over so the next attempt downloads it whole
+        #expect(try Data(contentsOf: destURL).isEmpty)
+    }
+
+    @Test("RequestExecutorTests: Verifies a 206 for a fresh download must start at byte 0")
+    func testDownloadFreshPartialContentMustStartAtZero() async throws {
+        let destURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("test_fresh_range_\(UUID().uuidString).bin")
+        defer { try? FileManager.default.removeItem(at: destURL) }
+        // A 206 is appended to a file that exists. This one is empty, so nothing has been saved yet
+        try Data().write(to: destURL)
+
+        func attempt(_ contentRange: String) async throws(NetSkeinError) {
+            let stub = HTTPStub(
+                method: .GET,
+                url: "https://api.example.com/file.bin",
+                outcome: .response(
+                    status: .partialContent,
+                    headers: ["Content-Range": contentRange],
+                    body: ByteBuffer(string: "ABCDE")
+                )
+            )
+            let client = NetSkeinClient.testing().addStub(stub).build()
+            let executor = makeExecutor(
+                client: client,
+                url: "https://api.example.com/file.bin",
+                retryPolicy: .disabled
+            )
+            try await executor.download(to: destURL.path, resumption: .ifPossible(validator: nil))
+        }
+
+        try await attempt("bytes 0-4/5")
+        #expect(try String(contentsOf: destURL, encoding: .utf8) == "ABCDE")
+
+        // The file now has 5 bytes, so a resumed download continues at 5, not at 0
+        do {
+            try await attempt("bytes 0-4/5")
+            Issue.record("Expected an invalidPayload error")
+        } catch {
+            #expect(error.kind == .invalidPayload)
+        }
+    }
+
+    @Test(
+        "RequestExecutorTests: Verifies a download asks for no compression, unless the caller chose",
+        arguments: [
+            (false, nil, "identity"),  // a fresh download
+            (true, nil, "identity"),  // a resumed download
+            (false, "gzip", "gzip"),  // the caller's own choice wins
+            (true, "br", "br"),
+        ] as [(Bool, String?, String)]
+    )
+    func testDownloadAcceptEncoding(resumes: Bool, own: String?, expected: String) async throws {
+        let destURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("test_accept_encoding_\(UUID().uuidString).bin")
+        defer { try? FileManager.default.removeItem(at: destURL) }
+        if resumes { try Data("0123456789".utf8).write(to: destURL) }
+
+        let sent = NIOLockedValueBox<HTTPHeaders>([:])
+        let stub = HTTPStub(
+            method: .GET,
+            url: "https://api.example.com/file.bin",
+            requestValidator: { request in sent.withLockedValue { $0 = request.headers } },
+            outcome: .response(
+                status: resumes ? .partialContent : .ok,
+                headers: resumes ? ["Content-Range": "bytes 10-14/15"] : [:],
+                body: ByteBuffer(string: "ABCDE")
+            )
+        )
+        let client = NetSkeinClient.testing().addStub(stub).build()
+        var headers: HTTPHeaders = [:]
+        if let own { headers.add(name: "Accept-Encoding", value: own) }
+        let executor = makeExecutor(
+            client: client,
+            url: "https://api.example.com/file.bin",
+            headers: headers
+        )
+
+        try await executor.download(
+            to: destURL.path,
+            resumption: resumes ? .ifPossible(validator: nil) : .disabled
+        )
+
+        #expect(sent.withLockedValue { $0 }["Accept-Encoding"] == [expected])
+    }
+
+    @Test("RequestExecutorTests: Verifies send() does not set Accept-Encoding itself")
+    func testSendLeavesAcceptEncodingAlone() async throws {
+        let sent = NIOLockedValueBox<HTTPHeaders>([:])
+        let stub = HTTPStub(
+            method: .GET,
+            url: "https://api.example.com/page",
+            requestValidator: { request in sent.withLockedValue { $0 = request.headers } },
+            outcome: .response(status: .ok, headers: [:], body: ByteBuffer(string: "ok"))
+        )
+        let client = NetSkeinClient.testing().addStub(stub).build()
+
+        _ = try await client.get("https://api.example.com/page").send()
+
+        #expect(!sent.withLockedValue { $0 }.contains(name: "Accept-Encoding"))
+    }
+
     @Test("RequestExecutorTests: Verifies a weak ETag is never sent as If-Range")
     func testDownloadResumptionIgnoresWeakValidator() async throws {
         let tempDir = FileManager.default.temporaryDirectory

@@ -29,6 +29,30 @@ extension DiskCacheStorageTests {
         expectEqual(decoded.entries.last, entries[1])
     }
 
+    @Test("DiskCacheStorageTests: a file with a header name that is not ASCII does not decode")
+    func testCodecRejectsNonASCIIHeaderName() throws {
+        let entry = CachedResponse(
+            status: .ok,
+            headers: ["zz": "v"],
+            body: ByteBuffer(string: "a"),
+            varyingRequestHeaders: [:],
+            requestTime: Date(timeIntervalSince1970: 1_700_000_000),
+            responseTime: Date(timeIntervalSince1970: 1_700_000_000),
+            isForced: false
+        )
+        var encoded = CacheFileCodec.encode([entry], url: url)
+        #expect(CacheFileCodec.decode(encoded) != nil)
+
+        // Overwrite the two bytes of "zz" with "é", which is two bytes in UTF-8, so every length
+        // in the file still matches and only the name itself is wrong
+        let name = try #require(
+            encoded.readableBytesView.firstRange(of: Array("zz".utf8)).map { $0.lowerBound }
+        )
+        encoded.setBytes([0xC3, 0xA9], at: name)
+
+        #expect(CacheFileCodec.decode(encoded) == nil)
+    }
+
     @Test("DiskCacheStorageTests: truncated, padded or foreign files do not decode")
     func testCodecRejectsBadFiles() {
         let encoded = CacheFileCodec.encode([sampleEntry(body: "a")], url: url)
@@ -329,5 +353,57 @@ extension DiskCacheStorageTests {
         #expect(
             try FileManager.default.contentsOfDirectory(atPath: directory + "/.partial").isEmpty
         )
+    }
+}
+
+// MARK: - Permissions
+
+extension DiskCacheStorageTests {
+    private func permissions(of path: String) throws -> Int {
+        let attributes = try FileManager.default.attributesOfItem(atPath: path)
+        return try #require(attributes[.posixPermissions] as? Int)
+    }
+
+    @Test("DiskCacheStorageTests: a directory it creates and its files are for the owner only")
+    func testOwnerOnlyPermissions() async throws {
+        let parent = makeTemporaryDirectory()
+        defer { removeDirectory(parent) }
+        let directory = parent + "/cache"
+        let storage = try DiskCacheStorage(directory: directory, maxBytes: 10_000)
+
+        await storage.store([sampleEntry(body: "private")], for: url)
+
+        #expect(try permissions(of: directory) == 0o700)
+        #expect(try permissions(of: directory + "/.partial") == 0o700)
+        #expect(try permissions(of: path(in: directory, for: url)) == 0o600)
+    }
+
+    @Test("DiskCacheStorageTests: a directory that already exists keeps its permissions")
+    func testExistingDirectoryKeepsPermissions() throws {
+        let directory = makeTemporaryDirectory()
+        defer { removeDirectory(directory) }
+        try FileManager.default.createDirectory(
+            atPath: directory,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o755]
+        )
+
+        _ = try DiskCacheStorage(directory: directory, maxBytes: 10_000)
+
+        #expect(try permissions(of: directory) == 0o755)
+    }
+
+    @Test("DiskCacheStorageTests: a write that cannot start leaves the response uncached")
+    func testFailedWrite() async throws {
+        let directory = makeTemporaryDirectory()
+        defer { removeDirectory(directory) }
+        let storage = try DiskCacheStorage(directory: directory, maxBytes: 10_000)
+        _ = await storage.entries(for: url)
+        // Without the .partial directory, the temporary file cannot be created
+        try FileManager.default.removeItem(atPath: directory + "/.partial")
+
+        await storage.store([sampleEntry(body: "lost")], for: url)
+
+        #expect(await storage.entries(for: url).isEmpty)
     }
 }

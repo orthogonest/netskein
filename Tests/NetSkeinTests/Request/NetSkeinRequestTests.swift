@@ -103,6 +103,38 @@ extension NetSkeinRequestTests {
         #expect(client.mock?.requests.first?.url == "https://api.example.com/users/42?page=2")
     }
 
+    @Test("NetSkeinRequestTests: Verifies query(_:) encodes a plus, which servers read as a space")
+    func testQueryEncodesPlus() async throws {
+        let client = NetSkeinClient.testing()
+            .addStub(HTTPStub.request(.GET) { _ in true })
+            .build()
+
+        _ = try await client.get("https://api.example.com/search")
+            .query(["q": "1+1 & c=d", "a+b": "x"])
+            .send()
+
+        #expect(
+            client.mock?.requests.first?.url
+                == "https://api.example.com/search?a%2Bb=x&q=1%2B1%20%26%20c%3Dd"
+        )
+    }
+
+    @Test("NetSkeinRequestTests: Verifies query(_:) leaves the query already in the URL as written")
+    func testQueryKeepsExistingQuery() async throws {
+        let client = NetSkeinClient.testing()
+            .addStub(HTTPStub.request(.GET) { _ in true })
+            .build()
+
+        _ = try await client.get("https://api.example.com/search?old=a+b&raw=%2B")
+            .query(["new": "1+1"])
+            .send()
+
+        #expect(
+            client.mock?.requests.first?.url
+                == "https://api.example.com/search?old=a+b&raw=%2B&new=1%2B1"
+        )
+    }
+
     @Test("NetSkeinRequestTests: Verifies header adds and replaces headers correctly")
     func testHeaderModifier() async throws {
         let isHeaderValidated = NIOLockedValueBox(false)

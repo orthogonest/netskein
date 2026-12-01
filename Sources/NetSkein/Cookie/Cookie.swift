@@ -32,6 +32,10 @@ public struct Cookie: Sendable, Hashable {
     public var name: String
 
     /// The cookie's value, exactly as the server sent it, without decoding.
+    ///
+    /// It's sent as given, in a `Cookie` header that separates cookies with `;`. A cookie you
+    /// create with a `;` in its value is read by the server as two cookies, so add a separate
+    /// ``Cookie`` for each instead.
     public var value: String
 
     /// The host the cookie belongs to, in lowercase and without a leading dot, such as
@@ -64,7 +68,8 @@ public struct Cookie: Sendable, Hashable {
     ///
     /// - Parameters:
     ///   - name: The cookie's name.
-    ///   - value: The cookie's value.
+    ///   - value: The cookie's value. It's sent as given, so don't put a `;` in it: the server
+    ///     would read it as another cookie.
     ///   - domain: The host the cookie belongs to, such as `example.com`. It's lowercased, and a
     ///     leading dot is removed.
     ///   - isHostOnly: Whether only `domain` itself gets the cookie, not its subdomains

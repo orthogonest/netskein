@@ -71,7 +71,7 @@ public struct CachedResponse: Sendable {
 
         // Parsed here rather than on every lookup: HTTP dates are the costly part of freshness
         let date = headers.first(name: "Date").flatMap(HTTPDate.parse) ?? responseTime
-        let ageValue = headers.first(name: "Age").flatMap(Int.init).map { max(0, $0) } ?? 0
+        let ageValue = headers.first(name: "Age").map(Self.deltaSeconds) ?? 0
 
         let apparentAge = max(0, responseTime.timeIntervalSince(date))
         let responseDelay = responseTime.timeIntervalSince(requestTime)
@@ -85,6 +85,16 @@ public struct CachedResponse: Sendable {
 }
 
 // MARK: - Age and Freshness
+
+extension CachedResponse {
+    /// RFC 9111 section 1.2.2: `delta-seconds` is a run of digits. A value above 2^31 counts as
+    /// 2^31, and anything that isn't a run of digits counts as 0.
+    static func deltaSeconds(_ value: String) -> Int {
+        guard !value.isEmpty, value.allSatisfy({ "0"..."9" ~= $0 }) else { return 0 }
+        return Int(value).map { min($0, CacheControl.maxDeltaSeconds) }
+            ?? CacheControl.maxDeltaSeconds
+    }
+}
 
 extension CachedResponse {
     var cacheControl: CacheControl { CacheControl(headers) }

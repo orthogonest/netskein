@@ -227,12 +227,17 @@ extension HTTPStub {
 
     /// Sets the response header `name` to `value`, replacing any value it had.
     ///
+    /// A name with non-ASCII characters can't be a real header name. Rather than stop the whole
+    /// test run, each of those characters becomes `?`, so the header is plainly wrong.
+    ///
     /// - Parameters:
     ///   - name: The header name, such as `Cache-Control`.
     ///   - value: The header value.
     /// - Returns: A copy of the stub with this header.
     public func header(_ name: String, _ value: String) -> Self {
-        updatingResponse { $0.headers.replaceOrAdd(name: name, value: value) }
+        // NIO traps on a header name that isn't ASCII
+        let asciiName = String(name.unicodeScalars.map { $0.isASCII ? Character($0) : "?" })
+        return updatingResponse { $0.headers.replaceOrAdd(name: asciiName, value: value) }
     }
 
     /// Replaces all response headers with `headers`.

@@ -73,3 +73,26 @@ struct PercentEncoderTests {
         #expect(result == "testKey=test Value")
     }
 }
+
+// MARK: - Query
+
+extension PercentEncoderTests {
+    @Test(
+        "PercentEncoderTests: Verifies query components encode the characters servers misread",
+        arguments: [
+            ("1+1", "1%2B1"), ("a&b=c", "a%26b%3Dc"), ("a b", "a%20b"), ("100%", "100%25"),
+            ("café", "caf%C3%A9"), ("#frag", "%23frag"), ("a/b?c", "a/b?c"),
+        ]
+    )
+    func testEncodeQuery(component: String, expected: String) {
+        #expect(PercentEncoder().encodeQuery(component) == expected)
+    }
+
+    @Test("PercentEncoderTests: Verifies a query component falls back to the input")
+    func testEncodeQueryFallback() {
+        var encoder = PercentEncoder()
+        encoder._percentEncode = { _, _ in nil }
+
+        #expect(encoder.encodeQuery("a b") == "a b")
+    }
+}

@@ -25,6 +25,10 @@ import NIOPosix
 ///
 /// Storing never fails loudly: a response that cannot be written is simply not cached.
 ///
+/// A cached response can hold private data, so the directory, when this storage creates it, and
+/// every file in it are readable only by the current user. A directory that already exists keeps
+/// its permissions.
+///
 /// Only files ending in `.cache` and the `.partial` subdirectory are read or removed, so the
 /// directory may hold other files. One directory must not be shared by several processes, such
 /// as an app and its extensions: each would keep its own view of the files. Implement
@@ -36,6 +40,7 @@ public actor DiskCacheStorage {
     }
 
     private struct RenameFailed: Error {}
+    private struct WriteFailed: Error {}
 
     private let directory: String
     private let maxBytes: Int
@@ -63,7 +68,8 @@ public actor DiskCacheStorage {
     init(directory: String, maxBytes: Int, threadPool: NIOThreadPool) throws {
         try FileManager.default.createDirectory(
             atPath: directory,
-            withIntermediateDirectories: true
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: Self.directoryPermissions]
         )
         self.directory = directory
         self.maxBytes = max(0, maxBytes)
@@ -146,7 +152,14 @@ extension DiskCacheStorage: CacheStorage {
         // A name of its own, so concurrent stores for the same URL never share a partial file
         let partialPath = partialDirectory + "/" + name + ".\(tick())"
         let written: Void? = await perform {
-            try Data(bytes.readableBytesView).write(to: URL(fileURLWithPath: partialPath))
+            guard
+                FileManager.default.createFile(
+                    atPath: partialPath,
+                    contents: Data(bytes.readableBytesView),
+                    attributes: [.posixPermissions: Self.filePermissions]
+                )
+            else { throw WriteFailed() }
+
             // rename(2) replaces the old file in one step, so readers see the old or the new one
             guard rename(partialPath, path) == 0 else {
                 try? FileManager.default.removeItem(atPath: partialPath)
@@ -219,7 +232,8 @@ extension DiskCacheStorage {
             try? FileManager.default.removeItem(atPath: partialDirectory)
             try FileManager.default.createDirectory(
                 atPath: partialDirectory,
-                withIntermediateDirectories: true
+                withIntermediateDirectories: true,
+                attributes: [.posixPermissions: Self.directoryPermissions]
             )
 
             return try Self.cacheFiles(in: directory)
@@ -276,6 +290,12 @@ extension DiskCacheStorage {
 
     /// The file name for `url`: its 64-bit FNV-1a hash in hex. Collisions are possible, so each
     /// file also records its URL.
+    /// Read, write and search for the owner only.
+    static let directoryPermissions = 0o700
+
+    /// Read and write for the owner only.
+    static let filePermissions = 0o600
+
     static func fileName(for url: String) -> String {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in url.utf8 {
