@@ -132,7 +132,7 @@ public final class NetSkeinClient: Sendable {
     public init(
         transport: some HTTPTransport,
         defaultHeaders: HTTPHeaders = .init(),
-        cookieJar: CookieJar? = nil,
+        cookieJar: (any CookieJar)? = nil,
         cache: HTTPCache? = nil,
         circuitBreaker: CircuitBreaker? = nil,
         transportDecompresses: Bool = false,

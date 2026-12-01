@@ -51,7 +51,7 @@ import Tracing
 /// - ``build()``
 public struct TestClientBuilder: Sendable {
     private var defaultHeaders: HTTPHeaders
-    private var cookieJar: CookieJar?
+    private var cookieJar: (any CookieJar)?
     private var cache: HTTPCache?
     private var circuitBreaker: CircuitBreaker?
     private var retryPolicy: RetryPolicy
@@ -92,14 +92,14 @@ extension TestClientBuilder {
         return copy
     }
 
-    /// Stores cookies that stubs set, and sends them back on later requests to the same host.
+    /// Stores cookies that stubs set, and sends them back on later requests they match.
     ///
     /// Without a jar, cookies are neither stored nor sent.
     ///
     /// - Parameter jar: The jar that stores and sends cookies.
     /// - Returns: A copy of the builder with this cookie jar.
     @discardableResult
-    public func cookieJar(_ jar: CookieJar) -> Self {
+    public func cookieJar(_ jar: some CookieJar) -> Self {
         var copy = self
         copy.cookieJar = jar
         return copy

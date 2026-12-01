@@ -90,7 +90,12 @@ To test code that uses NetSkein without a network, add the `NetSkeinTesting` lib
 - ``HTTPVersionPolicy``
 - ``RedirectPolicy``
 - ``Proxy``
+
+### Cookies
+
 - ``CookieJar``
+- ``MemoryCookieJar``
+- ``Cookie``
 
 ### Transport
 

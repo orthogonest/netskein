@@ -39,13 +39,14 @@ struct TestClientBuilderTests {
         "TestClientBuilderTests: Verify cookie store jar mapping establishes perfectly on build outcome"
     )
     func cookieJarConfigurationUpdatesValue() {
-        let expectedJar = CookieJar()  // Assumes constructor availability
+        let expectedJar = MemoryCookieJar()
 
         let client = NetSkeinClient.testing()
             .cookieJar(expectedJar)
             .build()
 
-        #expect((client.attemptMiddlewares.first as? CookieMiddleware)?.jar === expectedJar)
+        let middleware = client.attemptMiddlewares.first as? CookieMiddleware
+        #expect(middleware?.jar as? MemoryCookieJar === expectedJar)
     }
 
     @Test(

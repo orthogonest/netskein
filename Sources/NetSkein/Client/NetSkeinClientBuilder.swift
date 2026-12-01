@@ -92,7 +92,7 @@ public struct NetSkeinClientBuilder: Sendable {
     private var httpVersion: HTTPVersionPolicy
     private var automaticDecompression: Bool
     private var decompressionLimit: NIOHTTPDecompression.DecompressionLimit
-    private var cookieJar: CookieJar?
+    private var cookieJar: (any CookieJar)?
     private var cache: HTTPCache?
     private var circuitBreaker: CircuitBreaker?
     private var retryPolicy: RetryPolicy
@@ -260,14 +260,15 @@ extension NetSkeinClientBuilder {
         return copy
     }
 
-    /// Stores cookies that servers set, and sends them back on later requests to the same host.
+    /// Stores cookies that servers set, and sends them back on later requests they match.
     ///
-    /// Without a jar, cookies are neither stored nor sent. See ``CookieJar`` for what it keeps.
+    /// Without a jar, cookies are neither stored nor sent. Pass a ``MemoryCookieJar``, or your
+    /// own ``CookieJar`` to keep cookies somewhere else.
     ///
     /// - Parameter jar: The jar that stores and sends cookies.
     /// - Returns: A copy of the builder with this cookie jar.
     @discardableResult
-    public func cookieJar(_ jar: CookieJar) -> Self {
+    public func cookieJar(_ jar: some CookieJar) -> Self {
         var copy = self
         copy.cookieJar = jar
         return copy
