@@ -76,7 +76,12 @@ extension CurlLoggingMiddleware {
     package func command(for request: RequestHead, body: RequestBodyDescription) -> String {
         var parts = ["curl -X \(request.method.rawValue) \(quoted(request.url))"]
 
+        // curl chooses its own boundary for --form, so a boundary from here would not match
+        var isMultipart = false
+        if case .multipart = body { isMultipart = true }
+
         for header in request.headers {
+            if isMultipart, header.name.lowercased() == "content-type" { continue }
             let value =
                 redactedHeaders.contains(header.name.lowercased()) ? "<redacted>" : header.value
             parts.append("-H \(quoted("\(header.name): \(value)"))")
@@ -100,12 +105,45 @@ extension CurlLoggingMiddleware {
 
         case let .file(path):
             parts.append("--data-binary \(quoted("@\(path)"))")
+
+        case let .multipart(form):
+            for part in form.parts {
+                parts.append(formArgument(for: part))
+            }
         }
 
         switch format {
         case .singleLine: return parts.joined(separator: " ")
         case .multiline: return parts.joined(separator: " \\\n  ")
         }
+    }
+
+    /// The curl option for one multipart part: `--form-string` for text, so curl doesn't read a
+    /// leading `@` or `<` as a file, and `--form` with `@path` for a file.
+    private func formArgument(for part: MultipartForm.Part) -> String {
+        switch part.content {
+        case let .bytes(buffer):
+            guard let filename = part.filename else {
+                let shown = String(
+                    decoding: buffer.readableBytesView.prefix(maxBodyBytes),
+                    as: UTF8.self
+                )
+                return "--form-string \(quoted("\(part.name)=\(shown)"))"
+            }
+
+            // The bytes aren't on disk, so only the file's name and type can be shown
+            return "--form \(quoted("\(part.name)=@\(filename)\(fileOptions(for: part))"))"
+
+        case let .file(path):
+            return "--form \(quoted("\(part.name)=@\(path)\(fileOptions(for: part))"))"
+        }
+    }
+
+    private func fileOptions(for part: MultipartForm.Part) -> String {
+        var options = ""
+        if let filename = part.filename { options += ";filename=\(filename)" }
+        if let contentType = part.contentType { options += ";type=\(contentType)" }
+        return options
     }
 
     /// Wraps `value` in single quotes for a POSIX shell, escaping any single quotes inside it.

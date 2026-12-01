@@ -80,7 +80,7 @@ struct MultipartFormTests {
     @Test(
         "MultipartFormTests: Verifies that serialized bytes perfectly match the formal multipart payload layout"
     )
-    func testBytesSerializationPayloadLayout() {
+    func testBytesSerializationPayloadLayout() throws {
         let allocator = ByteBufferAllocator()
         var mockFileBytes = allocator.buffer(capacity: 3)
         mockFileBytes.writeBytes([0x41, 0x42, 0x43])  // "ABC"
@@ -96,7 +96,7 @@ struct MultipartFormTests {
             .build()
 
         // Execute serialization
-        var serializedBuffer = form.bytes()
+        var serializedBuffer = try form.bytes()
         let totalBytesGenerated = serializedBuffer.readableBytes
 
         // Extract full payload as String for human-readable layout assertion
@@ -120,7 +120,7 @@ struct MultipartFormTests {
     @Test(
         "MultipartFormTests: Ensures estimatedLength matches the actual readable bytes count of the serialized payload"
     )
-    func testEstimatedLengthMatchesActualSerializedBytesCount() {
+    func testEstimatedLengthMatchesActualSerializedBytesCount() throws {
         let allocator = ByteBufferAllocator()
         var randomDataBuffer = allocator.buffer(capacity: 8)
         randomDataBuffer.writeBytes([0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80])
@@ -136,7 +136,7 @@ struct MultipartFormTests {
             .build()
 
         let preCalculatedLength = form.estimatedLength
-        let actualSerializedLength = form.bytes().readableBytes
+        let actualSerializedLength = try form.bytes().readableBytes
 
         #expect(preCalculatedLength == actualSerializedLength)
     }
@@ -181,7 +181,10 @@ struct MultipartFormBuilderTests {
         #expect(textPart.contentType == nil)
 
         // Ensure string conversion matches original value
-        var bodyBuffer = textPart.body
+        guard case var .bytes(bodyBuffer) = textPart.content else {
+            Issue.record("Expected a part held in memory")
+            return
+        }
         let stringContent = bodyBuffer.readString(length: bodyBuffer.readableBytes)
         #expect(stringContent == "swift_developer")
     }
@@ -209,7 +212,7 @@ struct MultipartFormBuilderTests {
         #expect(filePart.name == "avatar")
         #expect(filePart.filename == "profile.png")
         #expect(filePart.contentType == "image/png")
-        #expect(filePart.body.readableBytes == 4)
+        #expect(filePart.content == .bytes(ByteBuffer(bytes: [0x89, 0x50, 0x4E, 0x47])))
     }
 
     @Test(
@@ -228,7 +231,7 @@ struct MultipartFormBuilderTests {
 
 extension MultipartFormTests {
     private func encoded(_ form: MultipartForm) -> String {
-        String(buffer: form.bytes())
+        String(buffer: form.memoryBytes())
     }
 
     @Test("MultipartFormTests: Verifies quotes and line breaks in names are percent-encoded")
@@ -258,7 +261,7 @@ extension MultipartFormTests {
     }
 
     @Test("MultipartFormTests: Verifies non-ASCII names and filenames are sent as UTF-8")
-    func testNonASCIIIsKept() {
+    func testNonASCIIIsKept() throws {
         let form = MultipartForm.builder()
             .file(
                 name: "foto",
@@ -269,11 +272,11 @@ extension MultipartFormTests {
             .build()
 
         #expect(encoded(form).contains("filename=\"café 写真.jpg\""))
-        #expect(form.estimatedLength == form.bytes().readableBytes)
+        #expect(try form.estimatedLength == form.bytes().readableBytes)
     }
 
     @Test("MultipartFormTests: Verifies line breaks are removed from a content type")
-    func testContentTypeCannotInjectHeaders() {
+    func testContentTypeCannotInjectHeaders() throws {
         let form = MultipartForm.builder()
             .file(
                 name: "f",
@@ -286,11 +289,11 @@ extension MultipartFormTests {
 
         #expect(text.contains("Content-Type: text/plainX-Evil: 1\r\n"))
         #expect(!text.contains("\r\nX-Evil"))
-        #expect(form.estimatedLength == form.bytes().readableBytes)
+        #expect(try form.estimatedLength == form.bytes().readableBytes)
     }
 
     @Test("MultipartFormTests: Verifies the same name can be repeated for several values")
-    func testRepeatedName() {
+    func testRepeatedName() throws {
         let form = MultipartForm.builder()
             .text(name: "tag", value: "a")
             .text(name: "tag", value: "b")
@@ -298,7 +301,7 @@ extension MultipartFormTests {
         let text = encoded(form)
 
         #expect(text.components(separatedBy: "name=\"tag\"").count == 3)
-        #expect(form.estimatedLength == form.bytes().readableBytes)
+        #expect(try form.estimatedLength == form.bytes().readableBytes)
     }
 
     @Test(
@@ -333,5 +336,109 @@ extension MultipartFormTests {
             MultipartForm(boundary: "a b:c", parts: []).contentTypeHeader
                 == "multipart/form-data; boundary=\"a b:c\""
         )
+    }
+}
+
+// MARK: - File Parts
+
+extension MultipartFormTests {
+    private func tempFile(_ content: String) throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MultipartFormTest_\(UUID().uuidString).txt")
+        try Data(content.utf8).write(to: url)
+        return url
+    }
+
+    @Test("MultipartFormTests: Verifies a file part defaults its filename and content type")
+    func testFileFromPathDefaults() throws {
+        let form = MultipartForm.builder()
+            .file(name: "doc", atPath: "/tmp/report.pdf")
+            .build()
+
+        let part = try #require(form.parts.first)
+        #expect(part.filename == "report.pdf")
+        #expect(part.contentType == "application/octet-stream")
+        #expect(part.content == .file(path: "/tmp/report.pdf"))
+        #expect(form.hasFileParts)
+    }
+
+    @Test("MultipartFormTests: Verifies a form without file parts has none")
+    func testMemoryFormHasNoFileParts() {
+        let form = MultipartForm.builder().text(name: "a", value: "b").build()
+
+        #expect(!form.hasFileParts)
+    }
+
+    @Test("MultipartFormTests: Verifies bytes() reads file parts and matches estimatedLength")
+    func testBytesReadsFiles() throws {
+        let file = try tempFile("file contents")
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        let form = MultipartForm.builder()
+            .text(name: "title", value: "t")
+            .file(name: "doc", filename: "a.txt", contentType: "text/plain", atPath: file.path)
+            .build()
+        let text = String(buffer: try form.bytes())
+
+        #expect(
+            text.contains(
+                "filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\nfile contents\r\n"
+            )
+        )
+        #expect(try form.estimatedLength == form.bytes().readableBytes)
+    }
+
+    @Test("MultipartFormTests: Verifies bytes() fails with ioFailure when a file is missing")
+    func testBytesMissingFile() {
+        let form = MultipartForm.builder()
+            .file(name: "doc", atPath: "/tmp/netskein_missing_\(UUID().uuidString).bin")
+            .build()
+
+        do {
+            _ = try form.bytes()
+            Issue.record("Expected an ioFailure")
+        } catch {
+            #expect(error.kind == .ioFailure)
+        }
+    }
+
+    @Test("MultipartFormTests: Verifies bytes() fails with ioFailure when a path is a directory")
+    func testBytesUnreadableFile() {
+        let form = MultipartForm.builder()
+            .file(name: "doc", atPath: FileManager.default.temporaryDirectory.path)
+            .build()
+
+        do {
+            _ = try form.bytes()
+            Issue.record("Expected an ioFailure")
+        } catch {
+            #expect(error.kind == .ioFailure)
+        }
+    }
+
+    @Test("MultipartFormTests: Verifies memoryBytes() leaves a file part empty")
+    func testMemoryBytesSkipsFiles() throws {
+        let file = try tempFile("file contents")
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        let form = MultipartForm.builder()
+            .file(name: "doc", filename: "a.txt", contentType: "text/plain", atPath: file.path)
+            .build()
+        let text = String(buffer: form.memoryBytes())
+
+        #expect(!text.contains("file contents"))
+        #expect(text.contains("filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\n\r\n"))
+    }
+
+    @Test("MultipartFormTests: Verifies a missing file counts as 0 bytes in estimatedLength")
+    func testEstimatedLengthMissingFile() {
+        let missing = MultipartForm.builder()
+            .file(name: "doc", filename: "a", contentType: "t", atPath: "/tmp/netskein_none.bin")
+            .build()
+        let empty = MultipartForm.builder()
+            .file(name: "doc", filename: "a", contentType: "t", body: ByteBuffer())
+            .build()
+
+        #expect(missing.estimatedLength == empty.estimatedLength)
     }
 }

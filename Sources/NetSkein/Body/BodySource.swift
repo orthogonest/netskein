@@ -7,6 +7,7 @@ enum BodySource: Sendable {
     case none
     case bytes(ByteBuffer)
     case file(path: String, chunkSize: Int, onProgress: UploadProgress?)
+    case multipart(MultipartForm, chunkSize: Int, onProgress: UploadProgress?)
 }
 
 extension BodySource {
@@ -15,6 +16,7 @@ extension BodySource {
         case .none: return .none
         case let .bytes(buffer): return .bytes(buffer)
         case let .file(path, _, _): return .file(path: path)
+        case let .multipart(form, _, _): return .multipart(form)
         }
     }
 
@@ -35,6 +37,16 @@ extension BodySource {
             )
 
             return .stream(chunks, length: .known(chunks.fileSize))
+
+        case let .multipart(form, chunkSize, onProgress):
+            // Opened per attempt, like a file body, so a retry sends every file from the start
+            let chunks = try MultipartChunkSequence(
+                form: form,
+                chunkSize: chunkSize,
+                onProgress: onProgress
+            )
+
+            return .stream(chunks, length: .known(chunks.totalLength))
         }
     }
 }
