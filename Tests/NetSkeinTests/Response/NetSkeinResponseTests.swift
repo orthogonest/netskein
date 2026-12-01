@@ -196,3 +196,72 @@ struct NetSkeinResponseTests {
         }
     }
 }
+
+// MARK: - Charset
+
+extension NetSkeinResponseTests {
+    private func response(
+        _ bytes: [UInt8],
+        contentType: String? = nil
+    ) async throws -> NetSkeinResponse {
+        var headers = HTTPHeaders()
+        if let contentType { headers.add(name: "Content-Type", value: contentType) }
+        return try await NetSkeinResponse(
+            underlyingResponse: HTTPClientResponse(
+                status: .ok,
+                headers: headers,
+                body: .bytes(ByteBuffer(bytes: bytes))
+            ),
+            maxBytes: 1024
+        )
+    }
+
+    @Test(
+        "NetSkeinResponseTests: Verifies text() decodes with the charset of the Content-Type",
+        arguments: [
+            "text/plain; charset=iso-8859-1",
+            "text/plain; charset=\"ISO-8859-1\"",
+            "text/plain;format=flowed; CHARSET = Latin1",
+        ]
+    )
+    func testTextUsesCharset(contentType: String) async throws {
+        // 0xE9 is "é" in ISO-8859-1, and not valid UTF-8 on its own
+        let response = try await response([0x63, 0x61, 0x66, 0xE9], contentType: contentType)
+
+        #expect(response.text() == "café")
+    }
+
+    @Test("NetSkeinResponseTests: Verifies text() decodes UTF-16 with a charset")
+    func testTextUTF16() async throws {
+        let response = try await response(
+            [0x63, 0x00, 0x61, 0x00, 0x66, 0x00, 0xE9, 0x00],
+            contentType: "text/plain; charset=utf-16le"
+        )
+
+        #expect(response.text() == "café")
+    }
+
+    @Test(
+        "NetSkeinResponseTests: Verifies text() uses UTF-8 without a usable charset",
+        arguments: [
+            nil, "text/plain", "text/plain; charset=utf-8", "text/plain; charset=klingon",
+            "text/plain; charset", "text/plain; format=flowed",
+        ] as [String?]
+    )
+    func testTextDefaultsToUTF8(contentType: String?) async throws {
+        let response = try await response(Array("café".utf8), contentType: contentType)
+
+        #expect(response.text() == "café")
+    }
+
+    @Test("NetSkeinResponseTests: Verifies text() falls back to UTF-8 on bytes the charset rejects")
+    func testTextFallsBackWhenCharsetCannotDecode() async throws {
+        // 0xE9 is not US-ASCII, and not valid UTF-8 either
+        let response = try await response(
+            [0x63, 0xE9],
+            contentType: "text/plain; charset=us-ascii"
+        )
+
+        #expect(response.text() == "c\u{FFFD}")
+    }
+}

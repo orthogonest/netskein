@@ -130,13 +130,25 @@ extension NetSkeinResponse {
         body
     }
 
-    /// Returns the body decoded as UTF-8 text, or `nil` when the body is empty.
+    /// Returns the body decoded as text, or `nil` when the body is empty.
     ///
-    /// Bytes that aren't valid UTF-8 become the replacement character `�`.
+    /// The body is decoded with the `charset` of the `Content-Type` header when it names one of
+    /// UTF-8, US-ASCII, ISO-8859-1, ISO-8859-2, Windows-1250, Windows-1251, Windows-1252, UTF-16
+    /// (also `LE` and `BE`), Shift_JIS, EUC-JP or ISO-2022-JP. Otherwise, and when the bytes
+    /// aren't valid in that charset, the body is decoded as UTF-8, and bytes that aren't valid
+    /// UTF-8 become the replacement character `�`.
     ///
     /// - Returns: The body as text, or `nil` when it's empty.
     public func text() -> String? {
         guard let body else { return nil }
+
+        if let encoding = ContentTypeCharset.encoding(in: headers.first(name: "Content-Type")),
+            encoding != .utf8,
+            let text = String(data: Data(body.readableBytesView), encoding: encoding)
+        {
+            return text
+        }
+
         return body.getString(at: body.readerIndex, length: body.readableBytes)
     }
 

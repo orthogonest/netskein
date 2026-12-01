@@ -4,59 +4,53 @@ import Testing
 @testable import NetSkein
 
 struct ContentRangeParserTests {
-    @Test("ContentRangeParserTests: Verifies ContentRangeParser extracts valid total byte lengths")
-    func testContentRangeParserValidHeaders() {
-        // Standard range response: "bytes 200-1000/67589"
-        let standardHeader = "bytes 200-1000/67589"
-        #expect(ContentRangeParser.parseTotalBytes(from: standardHeader) == 67589)
+}
 
-        // Unsatisfied range format (RFC 9110): "bytes */5000"
-        let unsatisfiedHeader = "bytes */5000"
-        #expect(ContentRangeParser.parseTotalBytes(from: unsatisfiedHeader) == 5000)
+// MARK: - Range
 
-        // Range starting from 0: "bytes 0-499/1234"
-        let startHeader = "bytes 0-499/1234"
-        #expect(ContentRangeParser.parseTotalBytes(from: startHeader) == 1234)
-
-        // Whitespace padding after slash: "bytes 0-10/ 42000 "
-        let paddedHeader = "bytes 0-10/ 42000 "
-        #expect(ContentRangeParser.parseTotalBytes(from: paddedHeader) == 42000)
-
-        // Max Int64 boundary
-        let maxInt64String = String(Int64.max)
-        let largeHeader = "bytes 0-10/\(maxInt64String)"
-        #expect(ContentRangeParser.parseTotalBytes(from: largeHeader) == Int64.max)
+extension ContentRangeParserTests {
+    @Test("ContentRangeParserTests: Verifies parseRange reads the range and total")
+    func testParseRange() {
+        #expect(
+            ContentRangeParser.parseRange(from: "bytes 200-1000/67589")
+                == ContentRange(first: 200, last: 1000, total: 67589)
+        )
+        #expect(
+            ContentRangeParser.parseRange(from: "bytes 0-0/1")
+                == ContentRange(first: 0, last: 0, total: 1)
+        )
+        // An unknown total is allowed, and the unit ignores case
+        #expect(
+            ContentRangeParser.parseRange(from: "Bytes 5-9/*")
+                == ContentRange(first: 5, last: 9, total: nil)
+        )
+        // The largest total that fits in an Int64
+        #expect(
+            ContentRangeParser.parseRange(from: "bytes 0-10/\(Int64.max)")
+                == ContentRange(first: 0, last: 10, total: Int64.max)
+        )
+        // Spaces around the numbers are tolerated
+        #expect(
+            ContentRangeParser.parseRange(from: "bytes 0-10/ 42000 ")
+                == ContentRange(first: 0, last: 10, total: 42000)
+        )
     }
 
     @Test(
-        "ContentRangeParserTests: Verifies ContentRangeParser returns nil for malformed or missing headers"
+        "ContentRangeParserTests: Verifies parseRange rejects values that are not a byte range",
+        arguments: [
+            "", "bytes", "bytes */5000", "items 0-9/10", "0-9/10", "bytes 0-9", "bytes 0-9/10/11",
+            "bytes 0/10", "bytes 0-9-1/10", "bytes a-9/10", "bytes 0-b/10", "bytes -9/10",
+            "bytes 0-/10", "bytes 9-0/10", "bytes 0-9/9", "bytes 0-9/5", "bytes 0-9/x",
+            "bytes 0-9/", "bytes 0-9/999999999999999999999999999999",
+        ]
     )
-    func testContentRangeParserInvalidHeaders() {
-        // Nil header
-        #expect(ContentRangeParser.parseTotalBytes(from: nil) == nil)
+    func testParseRangeRejects(header: String) {
+        #expect(ContentRangeParser.parseRange(from: header) == nil)
+    }
 
-        // Empty string
-        #expect(ContentRangeParser.parseTotalBytes(from: "") == nil)
-
-        // Missing slash
-        #expect(ContentRangeParser.parseTotalBytes(from: "bytes 200-1000") == nil)
-        #expect(ContentRangeParser.parseTotalBytes(from: "67589") == nil)
-
-        // Unknown total size represented by '*' (RFC 9110 §14.4)
-        #expect(ContentRangeParser.parseTotalBytes(from: "bytes 200-1000/*") == nil)
-
-        // Empty string after slash
-        #expect(ContentRangeParser.parseTotalBytes(from: "bytes 200-1000/") == nil)
-        #expect(ContentRangeParser.parseTotalBytes(from: "bytes 200-1000/   ") == nil)
-
-        // Non-numeric text after slash
-        #expect(ContentRangeParser.parseTotalBytes(from: "bytes 200-1000/unknown") == nil)
-        #expect(ContentRangeParser.parseTotalBytes(from: "bytes 200-1000/123a") == nil)
-
-        // Numeric overflow beyond Int64.max
-        #expect(
-            ContentRangeParser.parseTotalBytes(from: "bytes 0-10/999999999999999999999999999999")
-                == nil
-        )
+    @Test("ContentRangeParserTests: Verifies parseRange returns nil without a header")
+    func testParseRangeNil() {
+        #expect(ContentRangeParser.parseRange(from: nil) == nil)
     }
 }

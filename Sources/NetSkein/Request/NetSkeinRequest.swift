@@ -225,11 +225,18 @@ extension NetSkeinRequest {
     public func query(_ items: [String: String]) -> Self {
         guard var components = URLComponents(string: url) else { return self }
 
-        var queryItems = components.queryItems ?? []
+        // The query already in the URL is kept exactly as written. Reading it decoded and writing
+        // it back would turn an existing `+` into `%2B`, which changes what the server reads
+        var queryItems = components.percentEncodedQueryItems ?? []
         for (key, value) in items.sorted(by: { $0.key < $1.key }) {
-            queryItems.append(URLQueryItem(name: key, value: value))
+            queryItems.append(
+                URLQueryItem(
+                    name: percentEncoder.encodeQuery(key),
+                    value: percentEncoder.encodeQuery(value)
+                )
+            )
         }
-        components.queryItems = queryItems
+        components.percentEncodedQueryItems = queryItems
 
         var copy = self
 

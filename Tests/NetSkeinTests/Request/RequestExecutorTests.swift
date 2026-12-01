@@ -461,6 +461,87 @@ extension RequestExecutorTests {
         #expect(fullFileString == "0123456789ABCDE")
     }
 
+    @Test(
+        "RequestExecutorTests: Verifies a 206 that does not start where the file ends fails without appending",
+        arguments: [
+            "bytes 0-4/15",  // restarts at the beginning
+            "bytes 11-15/16",  // skips a byte
+            "items 10-14/15",  // not bytes
+            "garbage",  // cannot be read at all
+        ]
+    )
+    func testDownloadRejectsMismatchedContentRange(contentRange: String) async throws {
+        let destURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("test_resume_mismatch_\(UUID().uuidString).bin")
+        defer { try? FileManager.default.removeItem(at: destURL) }
+        try Data("0123456789".utf8).write(to: destURL)
+
+        let stub = HTTPStub(
+            method: .GET,
+            url: "https://api.example.com/file.bin",
+            outcome: .response(
+                status: .partialContent,
+                headers: ["Content-Range": contentRange],
+                body: ByteBuffer(string: "ABCDE")
+            )
+        )
+        let client = NetSkeinClient.testing().addStub(stub).build()
+        let executor = makeExecutor(
+            client: client,
+            url: "https://api.example.com/file.bin",
+            retryPolicy: .disabled
+        )
+
+        do {
+            try await executor.download(to: destURL.path, resumption: .ifPossible(validator: nil))
+            Issue.record("Expected an invalidPayload error")
+        } catch {
+            #expect(error.kind == .invalidPayload)
+        }
+
+        // Nothing was appended, and the file starts over so the next attempt downloads it whole
+        #expect(try Data(contentsOf: destURL).isEmpty)
+    }
+
+    @Test("RequestExecutorTests: Verifies a 206 for a fresh download must start at byte 0")
+    func testDownloadFreshPartialContentMustStartAtZero() async throws {
+        let destURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("test_fresh_range_\(UUID().uuidString).bin")
+        defer { try? FileManager.default.removeItem(at: destURL) }
+        // A 206 is appended to a file that exists. This one is empty, so nothing has been saved yet
+        try Data().write(to: destURL)
+
+        func attempt(_ contentRange: String) async throws(NetSkeinError) {
+            let stub = HTTPStub(
+                method: .GET,
+                url: "https://api.example.com/file.bin",
+                outcome: .response(
+                    status: .partialContent,
+                    headers: ["Content-Range": contentRange],
+                    body: ByteBuffer(string: "ABCDE")
+                )
+            )
+            let client = NetSkeinClient.testing().addStub(stub).build()
+            let executor = makeExecutor(
+                client: client,
+                url: "https://api.example.com/file.bin",
+                retryPolicy: .disabled
+            )
+            try await executor.download(to: destURL.path, resumption: .ifPossible(validator: nil))
+        }
+
+        try await attempt("bytes 0-4/5")
+        #expect(try String(contentsOf: destURL, encoding: .utf8) == "ABCDE")
+
+        // The file now has 5 bytes, so a resumed download continues at 5, not at 0
+        do {
+            try await attempt("bytes 0-4/5")
+            Issue.record("Expected an invalidPayload error")
+        } catch {
+            #expect(error.kind == .invalidPayload)
+        }
+    }
+
     @Test("RequestExecutorTests: Verifies a weak ETag is never sent as If-Range")
     func testDownloadResumptionIgnoresWeakValidator() async throws {
         let tempDir = FileManager.default.temporaryDirectory
