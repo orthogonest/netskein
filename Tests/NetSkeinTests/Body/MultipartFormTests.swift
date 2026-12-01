@@ -223,3 +223,115 @@ struct MultipartFormBuilderTests {
         #expect(form1.boundary.contains("NetSkeinBoundary-"))
     }
 }
+
+// MARK: - RFC 7578
+
+extension MultipartFormTests {
+    private func encoded(_ form: MultipartForm) -> String {
+        String(buffer: form.bytes())
+    }
+
+    @Test("MultipartFormTests: Verifies quotes and line breaks in names are percent-encoded")
+    func testNameIsEscaped() {
+        let form = MultipartForm.builder()
+            .text(name: "a\"b\r\nc", value: "v")
+            .build()
+
+        #expect(encoded(form).contains("name=\"a%22b%0D%0Ac\"\r\n"))
+    }
+
+    @Test("MultipartFormTests: Verifies a filename cannot end the header or add a header")
+    func testFilenameCannotInjectHeaders() {
+        let form = MultipartForm.builder()
+            .file(
+                name: "f",
+                filename: "x\"\r\nX-Evil: 1\r\n\r\n--b",
+                contentType: "text/plain",
+                body: ByteBuffer(string: "data")
+            )
+            .build()
+        let text = encoded(form)
+
+        #expect(text.contains("filename=\"x%22%0D%0AX-Evil: 1%0D%0A%0D%0A--b\"\r\n"))
+        #expect(!text.contains("\r\nX-Evil"))
+        #expect(text.components(separatedBy: "\r\n\r\n").count == 2)
+    }
+
+    @Test("MultipartFormTests: Verifies non-ASCII names and filenames are sent as UTF-8")
+    func testNonASCIIIsKept() {
+        let form = MultipartForm.builder()
+            .file(
+                name: "foto",
+                filename: "café 写真.jpg",
+                contentType: "image/jpeg",
+                body: ByteBuffer(string: "x")
+            )
+            .build()
+
+        #expect(encoded(form).contains("filename=\"café 写真.jpg\""))
+        #expect(form.estimatedLength == form.bytes().readableBytes)
+    }
+
+    @Test("MultipartFormTests: Verifies line breaks are removed from a content type")
+    func testContentTypeCannotInjectHeaders() {
+        let form = MultipartForm.builder()
+            .file(
+                name: "f",
+                filename: "a.txt",
+                contentType: "text/plain\r\nX-Evil: 1",
+                body: ByteBuffer(string: "x")
+            )
+            .build()
+        let text = encoded(form)
+
+        #expect(text.contains("Content-Type: text/plainX-Evil: 1\r\n"))
+        #expect(!text.contains("\r\nX-Evil"))
+        #expect(form.estimatedLength == form.bytes().readableBytes)
+    }
+
+    @Test("MultipartFormTests: Verifies the same name can be repeated for several values")
+    func testRepeatedName() {
+        let form = MultipartForm.builder()
+            .text(name: "tag", value: "a")
+            .text(name: "tag", value: "b")
+            .build()
+        let text = encoded(form)
+
+        #expect(text.components(separatedBy: "name=\"tag\"").count == 3)
+        #expect(form.estimatedLength == form.bytes().readableBytes)
+    }
+
+    @Test(
+        "MultipartFormTests: Verifies a valid custom boundary is kept",
+        arguments: ["abc", "a b", "'()+_,-./:=?", String(repeating: "x", count: 70)]
+    )
+    func testValidBoundaryIsKept(boundary: String) {
+        #expect(MultipartForm(boundary: boundary, parts: []).boundary == boundary)
+    }
+
+    @Test(
+        "MultipartFormTests: Verifies an invalid boundary is replaced",
+        arguments: [
+            "", "ends with space ", "line\r\nbreak", "quo\"te", "semi;colon", "é",
+            String(repeating: "x", count: 71),
+        ]
+    )
+    func testInvalidBoundaryIsReplaced(boundary: String) {
+        let form = MultipartForm(boundary: boundary, parts: [])
+
+        #expect(form.boundary != boundary)
+        #expect(form.boundary.hasPrefix("NetSkeinBoundary-"))
+    }
+
+    @Test("MultipartFormTests: Verifies the Content-Type quotes a boundary only when it must")
+    func testContentTypeHeader() {
+        #expect(
+            MultipartForm(boundary: "abc-123", parts: []).contentTypeHeader
+                == "multipart/form-data; boundary=abc-123"
+        )
+        #expect(
+            MultipartForm(boundary: "a b:c", parts: []).contentTypeHeader
+                == "multipart/form-data; boundary=\"a b:c\""
+        )
+    }
+}

@@ -489,7 +489,7 @@ extension NetSkeinRequest where Body == BodyAllowed {
         copy.body = .bytes(form.bytes())
         copy.headers.replaceOrAdd(
             name: "Content-Type",
-            value: "multipart/form-data; boundary=\(form.boundary)"
+            value: form.contentTypeHeader
         )
 
         return NetSkeinRequest<BodyAttached>(
