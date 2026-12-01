@@ -113,7 +113,7 @@ try await client.shutdown()
 **Connections and security**
 
 - HTTP/2 when the server supports it, or HTTP/1.1 only.
-- HTTP and SOCKS proxies, configurable redirect policy, and a cookie jar.
+- HTTP and SOCKS proxies, a configurable redirect policy, and RFC 6265 cookies: `Domain`, `Path`, `Secure` and expiry are honoured, and you can plug in your own storage.
 - Custom TLS configuration, including trusted self-signed certificates for development.
 - gzip and deflate responses are decompressed by default, with a 10 MB size limit to guard against decompression bombs. Configure it with `.decompressionLimit(_:)`, or turn it off with `.automaticDecompression(false)`.
 
@@ -203,6 +203,22 @@ let cache = HTTPCache(
 ```
 
 Only `send()` uses the cache; `stream()`, `lines()` and `download(toFileAtPath:)` always go to the network.
+
+### Cookies
+
+```swift
+let jar = MemoryCookieJar()
+let client = NetSkeinClient.builder().cookieJar(jar).build()
+
+// Cookies a server sets are stored and sent back on matching requests.
+_ = try await client.post("https://api.example.com/login").send()
+
+// Add one yourself, or forget everything.
+jar.set(Cookie(name: "theme", value: "dark", domain: "api.example.com"))
+jar.clear()
+```
+
+`MemoryCookieJar` lasts as long as the jar object. To keep cookies on disk or in the Keychain, conform your own type to `CookieJar`.
 
 ### Middleware
 
