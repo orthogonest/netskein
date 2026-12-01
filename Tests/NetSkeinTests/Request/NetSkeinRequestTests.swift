@@ -327,6 +327,86 @@ extension NetSkeinRequestTests {
     }
 
     @Test(
+        "NetSkeinRequestTests: Verifies a multipart form with a file part streams and sets the boundary"
+    )
+    func testMultipartFileBodyStreams() async throws {
+        let tempURL = try createTempFile(size: 64)
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        let form = MultipartForm.builder()
+            .text(name: "title", value: "t")
+            .file(name: "video", atPath: tempURL.path)
+            .build()
+        let seenContentType = NIOLockedValueBox<String?>(nil)
+        let progress = NIOLockedValueBox<[Int64]>([])
+
+        let stub = HTTPStub(
+            method: .POST,
+            url: "https://api.example.com/upload",
+            requestValidator: { request in
+                #expect(request.body != nil)
+                seenContentType.withLockedValue { $0 = request.headers.first(name: "Content-Type") }
+            },
+            outcome: .response(status: .ok, headers: [:], body: nil)
+        )
+        let client = NetSkeinClient.testing().addStub(stub).build()
+
+        let response = try await client.post("https://api.example.com/upload")
+            .multipart(form, chunkSize: 16) { sent, _ in
+                progress.withLockedValue { $0.append(sent) }
+            }
+            .send()
+
+        #expect(response.status == .ok)
+        #expect(seenContentType.withLockedValue { $0 } == form.contentTypeHeader)
+        // The mock transport never reads the body, so no chunk was pulled
+        #expect(progress.withLockedValue { $0 }.isEmpty)
+    }
+
+    @Test(
+        "NetSkeinRequestTests: Verifies a multipart file that does not exist fails the send with ioFailure"
+    )
+    func testMultipartMissingFileFailsOnSend() async {
+        let form = MultipartForm.builder()
+            .file(name: "video", atPath: "/tmp/netskein_missing_\(UUID().uuidString).bin")
+            .build()
+        let client = NetSkeinClient.testing()
+            .addStub(.post("https://api.example.com/upload"))
+            .build()
+
+        do {
+            _ = try await client.post("https://api.example.com/upload").multipart(form).send()
+            Issue.record("Expected an ioFailure")
+        } catch {
+            #expect(error.kind == .ioFailure)
+        }
+    }
+
+    @Test(
+        "NetSkeinRequestTests: Verifies each retry attempt opens a multipart file again"
+    )
+    func testMultipartFileIsReopenedOnRetry() async throws {
+        let tempURL = try createTempFile(size: 32)
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        let form = MultipartForm.builder().file(name: "video", atPath: tempURL.path).build()
+        let client = NetSkeinClient.testing()
+            .retryPolicy(.standard(maxRetries: 2, backoff: .immediate, retryNonIdempotent: true))
+            .addStubs([
+                .post("https://api.example.com/upload").status(.serviceUnavailable),
+                .post("https://api.example.com/upload").status(.ok),
+            ])
+            .build()
+
+        let response = try await client.post("https://api.example.com/upload")
+            .multipart(form)
+            .send()
+
+        #expect(response.status == .ok)
+        #expect(client.mock?.requests.count == 2)
+    }
+
+    @Test(
         "NetSkeinRequestTests: Verifies file payload sets octet-stream content type and leaves framing to the transport"
     )
     func testFileBodyTransitionSuccess() async throws {

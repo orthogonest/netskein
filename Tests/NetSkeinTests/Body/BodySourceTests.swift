@@ -118,6 +118,33 @@ extension BodySourceTests {
 // MARK: - Test Helpers
 
 extension BodySourceTests {
+    @Test("BodySourceTests: Verifies a multipart body is described as the form and opens its files")
+    func testMultipartBody() throws {
+        let tempURL = try createTempFile(size: 10)
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        let form = MultipartForm.builder().file(name: "f", atPath: tempURL.path).build()
+        let source = BodySource.multipart(form, chunkSize: 4, onProgress: nil)
+
+        #expect(source.bodyDescription == .multipart(form))
+        #expect(try source.makeBody() != nil)
+    }
+
+    @Test("BodySourceTests: Verifies makeBody fails with ioFailure for a missing multipart file")
+    func testMultipartBodyMissingFile() {
+        let form = MultipartForm.builder()
+            .file(name: "f", atPath: "/tmp/netskein_missing_\(UUID().uuidString).bin")
+            .build()
+        let source = BodySource.multipart(form, chunkSize: 4, onProgress: nil)
+
+        do {
+            _ = try source.makeBody()
+            Issue.record("Expected makeBody to throw .ioFailure error")
+        } catch {
+            #expect(error.kind == .ioFailure)
+        }
+    }
+
     private func createTempFile(size: Int) throws -> URL {
         let tempDir = FileManager.default.temporaryDirectory
         let fileURL = tempDir.appendingPathComponent("BodySourceTest_\(UUID().uuidString).bin")

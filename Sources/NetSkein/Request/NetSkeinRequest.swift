@@ -49,7 +49,7 @@ import NIOHTTP1
 ///
 /// - ``json(_:)``
 /// - ``form(_:)``
-/// - ``multipart(_:)``
+/// - ``multipart(_:chunkSize:onProgress:)``
 /// - ``file(atPath:chunkSize:onProgress:)``
 /// - ``dangerouslyAllowBody()``
 ///
@@ -476,17 +476,29 @@ extension NetSkeinRequest where Body == BodyAllowed {
     ///     .send()
     /// ```
     ///
-    /// The whole form is held in memory. To upload one large file, use
-    /// ``file(atPath:chunkSize:onProgress:)`` instead.
+    /// A form made only of text and in-memory files is held in memory. Files added with
+    /// ``MultipartForm/Builder/file(name:filename:contentType:atPath:)`` are read in chunks while
+    /// the form is sent. The body then has a known `Content-Length`, and each attempt opens the
+    /// files again, so a retry sends them from the start.
     ///
-    /// - Parameter form: The form to send. See ``MultipartForm``.
+    /// - Parameters:
+    ///   - form: The form to send. See ``MultipartForm``.
+    ///   - chunkSize: How many bytes are read from a file at a time (default: 64 KiB).
+    ///   - onProgress: Called as chunks are sent, with the bytes of the whole body sent so far
+    ///     and its size (default: `nil`, for no progress reports). Only a form with file parts
+    ///     reports progress.
     /// - Returns: A copy of the request with the form as its body.
     @discardableResult
     public func multipart(
-        _ form: MultipartForm
+        _ form: MultipartForm,
+        chunkSize: Int = 64 * 1024,
+        onProgress: UploadProgress? = nil
     ) -> NetSkeinRequest<BodyAttached> {
         var copy = self
-        copy.body = .bytes(form.bytes())
+        copy.body =
+            form.hasFileParts
+            ? .multipart(form, chunkSize: chunkSize, onProgress: onProgress)
+            : .bytes(form.memoryBytes())
         copy.headers.replaceOrAdd(
             name: "Content-Type",
             value: form.contentTypeHeader
@@ -632,7 +644,9 @@ extension NetSkeinRequest where Body == BodyForbidden {
         message: "This HTTP method is forbidden from holding a request body payload."
     )
     public func multipart(
-        _ form: MultipartForm
+        _ form: MultipartForm,
+        chunkSize: Int = 64 * 1024,
+        onProgress: UploadProgress? = nil
     ) -> NetSkeinRequest<BodyAttached> {
         fatalError("Unavailable at compile time")
     }
@@ -683,7 +697,9 @@ extension NetSkeinRequest where Body == BodyAttached {
             "The request body has already been assigned. A single request configuration can only contain one body payload."
     )
     public func multipart(
-        _ form: MultipartForm
+        _ form: MultipartForm,
+        chunkSize: Int = 64 * 1024,
+        onProgress: UploadProgress? = nil
     ) -> NetSkeinRequest<BodyAttached> {
         fatalError("Unavailable at compile time")
     }

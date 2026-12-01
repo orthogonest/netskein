@@ -117,6 +117,70 @@ struct CurlLoggingMiddlewareTests {
     }
 
     @Test(
+        "CurlLoggingMiddlewareTests: Verifies a multipart body becomes --form options and drops Content-Type"
+    )
+    func testRendersMultipartBody() {
+        let form = MultipartForm.builder()
+            .text(name: "title", value: "Holiday")
+            .text(name: "note", value: "@not-a-file")
+            .file(name: "video", contentType: "video/mp4", atPath: "/tmp/my video.mp4")
+            .file(
+                name: "thumb",
+                filename: "t.png",
+                contentType: "image/png",
+                body: ByteBuffer(string: "x")
+            )
+            .build()
+
+        let command = CurlLoggingMiddleware(maxBodyBytes: 4)
+            .command(
+                for: makeHead(
+                    method: .POST,
+                    headers: ["Content-Type": "multipart/form-data; boundary=abc", "Accept": "*/*"]
+                ),
+                body: .multipart(form)
+            )
+
+        #expect(
+            command
+                == "curl -X POST 'https://api.example.com/items' -H 'Accept: */*' "
+                + "--form-string 'title=Holi' --form-string 'note=@not' "
+                + "--form 'video=@/tmp/my video.mp4;filename=my video.mp4;type=video/mp4' "
+                + "--form 'thumb=@t.png;filename=t.png;type=image/png'"
+        )
+    }
+
+    @Test("CurlLoggingMiddlewareTests: Verifies a part without a filename or type adds no options")
+    func testRendersMultipartPartWithoutOptions() {
+        let form = MultipartForm(
+            boundary: "abc",
+            parts: [
+                MultipartForm.Part(
+                    name: "f",
+                    filename: nil,
+                    contentType: nil,
+                    content: .file(path: "/tmp/data.bin")
+                ),
+                MultipartForm.Part(
+                    name: "g",
+                    filename: nil,
+                    contentType: nil,
+                    content: .bytes(ByteBuffer(string: "1"))
+                ),
+            ]
+        )
+
+        let command = CurlLoggingMiddleware()
+            .command(for: makeHead(method: .POST), body: .multipart(form))
+
+        #expect(
+            command
+                == "curl -X POST 'https://api.example.com/items' --form 'f=@/tmp/data.bin' "
+                + "--form-string 'g=1'"
+        )
+    }
+
+    @Test(
         "CurlLoggingMiddlewareTests: Verifies the multiline format puts each option on its own line"
     )
     func testMultilineFormat() {
