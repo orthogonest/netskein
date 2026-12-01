@@ -24,6 +24,8 @@ NetSkein gives you a fluent request builder, typed errors, retries, caching, mid
 - Swift 6.2 or later (Xcode 26 or later on Apple platforms)
 - macOS 12, iOS 15, tvOS 15, watchOS 8, Mac Catalyst 15, or Linux
 
+NetSkein is tested on macOS and Linux. The other platforms are supported by the package but not yet verified on devices, and reports are welcome.
+
 ## Installation
 
 Add NetSkein to your `Package.swift`. Use `NetSkeinTesting` in your test targets only.
