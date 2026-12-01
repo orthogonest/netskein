@@ -42,7 +42,8 @@ extension MemoryCookieJar: CookieJar {
     /// that one when `cookie` has expired.
     ///
     /// Use it to send a cookie the server never set, such as a session token you got elsewhere.
-    /// A replaced cookie keeps its ``Cookie/createdAt``.
+    /// A replaced cookie keeps its ``Cookie/createdAt``. The cookie's value is sent as given, so
+    /// it must not contain a `;`: see ``Cookie/value``.
     ///
     /// - Parameter cookie: The cookie to store.
     public func set(_ cookie: Cookie) {

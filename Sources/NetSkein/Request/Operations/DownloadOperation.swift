@@ -243,8 +243,13 @@ extension DownloadOperation: RequestOperation {
     mutating func prepareAttempt() -> AttemptSetup {
         existingBytes = resumableFileSize()
 
+        // The file should hold the bytes the server stores, so ask for no compression. A
+        // compressed response would be saved decompressed, its length would no longer match the
+        // progress total, and a resumed Range would count compressed bytes in a decompressed file
+        let defaults: HTTPHeaders = ["Accept-Encoding": "identity"]
+
         guard existingBytes > 0 && canResume else {
-            return AttemptSetup(description: "file download")
+            return AttemptSetup(description: "file download", defaultHeaders: defaults)
         }
 
         var headers: HTTPHeaders = ["Range": "bytes=\(existingBytes)-"]
@@ -260,6 +265,7 @@ extension DownloadOperation: RequestOperation {
         return AttemptSetup(
             description: "download resumption from byte \(existingBytes)",
             extraHeaders: headers,
+            defaultHeaders: defaults,
             warning: warning
         )
     }

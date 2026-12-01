@@ -542,6 +542,65 @@ extension RequestExecutorTests {
         }
     }
 
+    @Test(
+        "RequestExecutorTests: Verifies a download asks for no compression, unless the caller chose",
+        arguments: [
+            (false, nil, "identity"),  // a fresh download
+            (true, nil, "identity"),  // a resumed download
+            (false, "gzip", "gzip"),  // the caller's own choice wins
+            (true, "br", "br"),
+        ] as [(Bool, String?, String)]
+    )
+    func testDownloadAcceptEncoding(resumes: Bool, own: String?, expected: String) async throws {
+        let destURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("test_accept_encoding_\(UUID().uuidString).bin")
+        defer { try? FileManager.default.removeItem(at: destURL) }
+        if resumes { try Data("0123456789".utf8).write(to: destURL) }
+
+        let sent = NIOLockedValueBox<HTTPHeaders>([:])
+        let stub = HTTPStub(
+            method: .GET,
+            url: "https://api.example.com/file.bin",
+            requestValidator: { request in sent.withLockedValue { $0 = request.headers } },
+            outcome: .response(
+                status: resumes ? .partialContent : .ok,
+                headers: resumes ? ["Content-Range": "bytes 10-14/15"] : [:],
+                body: ByteBuffer(string: "ABCDE")
+            )
+        )
+        let client = NetSkeinClient.testing().addStub(stub).build()
+        var headers: HTTPHeaders = [:]
+        if let own { headers.add(name: "Accept-Encoding", value: own) }
+        let executor = makeExecutor(
+            client: client,
+            url: "https://api.example.com/file.bin",
+            headers: headers
+        )
+
+        try await executor.download(
+            to: destURL.path,
+            resumption: resumes ? .ifPossible(validator: nil) : .disabled
+        )
+
+        #expect(sent.withLockedValue { $0 }["Accept-Encoding"] == [expected])
+    }
+
+    @Test("RequestExecutorTests: Verifies send() does not set Accept-Encoding itself")
+    func testSendLeavesAcceptEncodingAlone() async throws {
+        let sent = NIOLockedValueBox<HTTPHeaders>([:])
+        let stub = HTTPStub(
+            method: .GET,
+            url: "https://api.example.com/page",
+            requestValidator: { request in sent.withLockedValue { $0 = request.headers } },
+            outcome: .response(status: .ok, headers: [:], body: ByteBuffer(string: "ok"))
+        )
+        let client = NetSkeinClient.testing().addStub(stub).build()
+
+        _ = try await client.get("https://api.example.com/page").send()
+
+        #expect(!sent.withLockedValue { $0 }.contains(name: "Accept-Encoding"))
+    }
+
     @Test("RequestExecutorTests: Verifies a weak ETag is never sent as If-Range")
     func testDownloadResumptionIgnoresWeakValidator() async throws {
         let tempDir = FileManager.default.temporaryDirectory

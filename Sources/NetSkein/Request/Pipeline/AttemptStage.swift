@@ -32,7 +32,7 @@ struct AttemptStage: Sendable {
         if let warning = setup.warning {
             context.logger.warning("\(warning)")
         }
-        let attemptHead = prepareRequest(head, extraHeaders: setup.extraHeaders)
+        let attemptHead = prepareRequest(head, setup: setup)
 
         let startTime = DispatchTime.now()
         var response: HTTPClientResponse?
@@ -69,12 +69,15 @@ struct AttemptStage: Sendable {
 
 extension AttemptStage {
     /// `head` with the request ID and the headers the operation adds for this attempt.
-    private func prepareRequest(_ head: RequestHead, extraHeaders: HTTPHeaders) -> RequestHead {
+    private func prepareRequest(_ head: RequestHead, setup: AttemptSetup) -> RequestHead {
         var activeHeaders = head.headers
 
         activeHeaders.replaceOrAdd(name: "X-Request-ID", value: requestID)
 
-        for (name, value) in extraHeaders {
+        for (name, value) in setup.defaultHeaders where !activeHeaders.contains(name: name) {
+            activeHeaders.add(name: name, value: value)
+        }
+        for (name, value) in setup.extraHeaders {
             activeHeaders.replaceOrAdd(name: name, value: value)
         }
 

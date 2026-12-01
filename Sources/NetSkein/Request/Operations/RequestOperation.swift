@@ -40,8 +40,15 @@ protocol RequestOperation: Sendable {
 struct AttemptSetup {
     /// Names the attempt in logs, after "Initiating" or "Retrying", such as `file download`.
     var description: String
-    /// Added to the request for this attempt only, such as `Range` when resuming a download.
+
+    /// Added to the request for this attempt only, replacing any value it had, such as `Range`
+    /// when resuming a download.
     var extraHeaders: HTTPHeaders = [:]
+
+    /// Added to the request for this attempt only when it has no header of that name, such as the
+    /// `Accept-Encoding` a download asks for unless the caller chose one.
+    var defaultHeaders: HTTPHeaders = [:]
+
     /// Logged as a warning when the attempt starts, for a risk the caller should know about.
     var warning: String?
 }

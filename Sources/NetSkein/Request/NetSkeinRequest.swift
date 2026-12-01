@@ -919,6 +919,10 @@ extension NetSkeinRequest {
     /// Only `GET` requests resume. Other methods always write the file from the start. Downloads
     /// are never cached.
     ///
+    /// A download sends `Accept-Encoding: identity` unless you set an `Accept-Encoding` yourself,
+    /// so the server sends the file as it stores it, rather than compressed. Otherwise the file
+    /// would be saved decompressed, which breaks the progress total and resuming.
+    ///
     /// - Parameters:
     ///   - path: Where to write the body.
     ///   - resumption: Whether to resume a partial file (default: ``DownloadResumption/disabled``).
