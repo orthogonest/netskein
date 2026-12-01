@@ -20,7 +20,7 @@ extension NetSkeinClientTests {
     func testDesignatedInitializerLayout() async throws {
         let mockTransport = MockHTTPClient(stubs: [])
         let customHeaders: HTTPHeaders = ["X-Global-Header": "Active"]
-        let jar = CookieJar()
+        let jar = MemoryCookieJar()
 
         let client = NetSkeinClient(
             transport: mockTransport,
@@ -30,7 +30,8 @@ extension NetSkeinClientTests {
         )
 
         #expect(client.defaultHeaders.first(name: "X-Global-Header") == "Active")
-        #expect((client.attemptMiddlewares.first as? CookieMiddleware)?.jar === jar)
+        let middleware = client.attemptMiddlewares.first as? CookieMiddleware
+        #expect(middleware?.jar as? MemoryCookieJar === jar)
 
         try await client.shutdown()
     }

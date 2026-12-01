@@ -38,7 +38,7 @@ extension NetSkeinClientBuilderTests {
     func testFluentChainingMutations() {
         let headers: HTTPHeaders = ["X-Builder-Assert": "True"]
         let customLogger = Logger(label: "test.logger")
-        let customJar = CookieJar()
+        let customJar = MemoryCookieJar()
         let retryPolicy = RetryPolicy.standard()
         let customTls = TLSConfiguration.makeClientConfiguration()
         let customProxy = Proxy.http(host: "127.0.0.1", port: 3128)
@@ -68,7 +68,7 @@ extension NetSkeinClientBuilderTests {
         #expect(mirror.descendant("automaticDecompression") as? Bool == false)
         #expect(mirror.descendant("acceptInvalidCertificates") as? Bool == true)
         #expect(mirror.descendant("httpVersion") as? HTTPVersionPolicy == .http1Only)
-        #expect(mirror.descendant("cookieJar") as? CookieJar === customJar)
+        #expect(mirror.descendant("cookieJar") as? MemoryCookieJar === customJar)
     }
 }
 
