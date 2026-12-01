@@ -29,6 +29,30 @@ extension DiskCacheStorageTests {
         expectEqual(decoded.entries.last, entries[1])
     }
 
+    @Test("DiskCacheStorageTests: a file with a header name that is not ASCII does not decode")
+    func testCodecRejectsNonASCIIHeaderName() throws {
+        let entry = CachedResponse(
+            status: .ok,
+            headers: ["zz": "v"],
+            body: ByteBuffer(string: "a"),
+            varyingRequestHeaders: [:],
+            requestTime: Date(timeIntervalSince1970: 1_700_000_000),
+            responseTime: Date(timeIntervalSince1970: 1_700_000_000),
+            isForced: false
+        )
+        var encoded = CacheFileCodec.encode([entry], url: url)
+        #expect(CacheFileCodec.decode(encoded) != nil)
+
+        // Overwrite the two bytes of "zz" with "é", which is two bytes in UTF-8, so every length
+        // in the file still matches and only the name itself is wrong
+        let name = try #require(
+            encoded.readableBytesView.firstRange(of: Array("zz".utf8)).map { $0.lowerBound }
+        )
+        encoded.setBytes([0xC3, 0xA9], at: name)
+
+        #expect(CacheFileCodec.decode(encoded) == nil)
+    }
+
     @Test("DiskCacheStorageTests: truncated, padded or foreign files do not decode")
     func testCodecRejectsBadFiles() {
         let encoded = CacheFileCodec.encode([sampleEntry(body: "a")], url: url)

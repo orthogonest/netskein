@@ -170,8 +170,8 @@ extension Logger {
 
 extension MiddlewareContext {
     /// `error` as a ``NetSkeinError``: unchanged when it already is one, a cancellation when the
-    /// task was cancelled, an invalid request when AsyncHTTPClient refused the URL, otherwise
-    /// logged and reported as a network failure of `action`.
+    /// task was cancelled, an invalid request when AsyncHTTPClient refused the request before
+    /// sending it, otherwise logged and reported as a network failure of `action`.
     func netSkeinError(from error: any Error, action: String) -> NetSkeinError {
         if let netSkeinError = error as? NetSkeinError {
             return netSkeinError
@@ -181,7 +181,7 @@ extension MiddlewareContext {
             return .cancellation(error)
         }
 
-        if let clientError = error as? HTTPClientError, clientError.isInvalidURL {
+        if let clientError = error as? HTTPClientError, clientError.isRefusedRequest {
             return .custom(
                 kind: .invalidRequest,
                 message: "\(action) was not sent: \(clientError.localizedDescription)",
@@ -206,12 +206,18 @@ extension MiddlewareContext {
 }
 
 extension HTTPClientError {
-    /// Whether AsyncHTTPClient refused the request's URL before sending anything.
-    fileprivate var isInvalidURL: Bool {
+    /// Whether AsyncHTTPClient refused the request before sending anything: a URL it can't use,
+    /// a header name or value that isn't valid in HTTP (RFC 9110 section 5), or a `TRACE` with a
+    /// body (RFC 9110 section 9.3.8). Retrying can't help, because the request has to change.
+    fileprivate var isRefusedRequest: Bool {
         let refusals: [HTTPClientError] = [
-            .invalidURL, .emptyScheme, .emptyHost, .missingSocketPath,
+            .invalidURL, .emptyScheme, .emptyHost, .missingSocketPath, .traceRequestWithBody,
         ]
-        // The scheme is part of the error, so only its short description can be matched
-        return refusals.contains(self) || shortDescription == "Unsupported scheme"
+        // The scheme, and the offending names and values, are part of these errors, so only
+        // their short descriptions can be matched
+        let refusedDescriptions: Set<String> = [
+            "Unsupported scheme", "Invalid header field names", "Invalid header field values",
+        ]
+        return refusals.contains(self) || refusedDescriptions.contains(shortDescription)
     }
 }

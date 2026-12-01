@@ -205,6 +205,10 @@ extension NetSkeinRequest {
     /// Sets the header `name` to `value`, replacing any value it had, including a default from
     /// ``NetSkeinClientBuilder/defaultHeaders(_:)``.
     ///
+    /// A name or value that HTTP forbids, such as a name with a space or non-ASCII characters, or
+    /// a value with a line break, isn't checked here. It fails the request when it's sent, with
+    /// ``NetSkeinError/Kind/invalidRequest``.
+    ///
     /// - Parameters:
     ///   - name: The header name, such as `Authorization`. Names are case-insensitive.
     ///   - value: The header value.
@@ -212,7 +216,10 @@ extension NetSkeinRequest {
     @discardableResult
     public func header(_ name: String, _ value: String) -> Self {
         var copy = self
-        copy.headers.replaceOrAdd(name: name, value: value)
+        // NIO traps on a header name that isn't ASCII. A `?` is not valid in a name either, so
+        // the transport refuses the request instead, and it fails like any other invalid header
+        let asciiName = String(name.unicodeScalars.map { $0.isASCII ? Character($0) : "?" })
+        copy.headers.replaceOrAdd(name: asciiName, value: value)
         return copy
     }
 

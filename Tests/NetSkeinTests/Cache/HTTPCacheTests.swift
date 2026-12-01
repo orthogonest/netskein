@@ -68,6 +68,23 @@ extension HTTPCacheTests {
         #expect(english.text() == "en")
     }
 
+    @Test("HTTPCacheTests: a Vary naming a non-ASCII header does not trap")
+    func testVaryWithNonASCIIName() async throws {
+        let headers: HTTPHeaders = [
+            "Cache-Control": "max-age=60", "Vary": "X-Ünï, Accept-Language",
+        ]
+        let transport = ScriptedTransport([
+            .response(.ok, headers, body: "one"), .response(.ok, headers, body: "two"),
+        ])
+        let client = makeClient(transport, cache: makeCache(clock: clock))
+
+        _ = try await client.get(itemsURL).send()
+        let second = try await client.get(itemsURL).send()
+
+        // The request can't carry that header, so the stored response is still the one it picks
+        #expect(second.text() == "one")
+    }
+
     @Test("HTTPCacheTests: §4.1 Vary is matched against headers added by middleware")
     func testVaryUsesMiddlewareHeaders() async throws {
         let transport = ScriptedTransport([

@@ -93,6 +93,11 @@ extension ByteBuffer {
                 let name = readLengthPrefixedString(),
                 let value = readLengthPrefixedString()
             else { return nil }
+
+            // NIO traps on a header name that isn't ASCII, and a name read from a damaged or
+            // altered file must not take the app down: the file is not what this version wrote
+            guard name.utf8.allSatisfy({ $0 < 0x80 }) else { return nil }
+
             headers.add(name: name, value: value)
         }
         return headers
