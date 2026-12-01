@@ -21,8 +21,12 @@ import NIOCore
 /// Parts are sent in the order you add them. The whole form is held in memory, so for one large
 /// file, ``NetSkeinRequest/file(atPath:chunkSize:onProgress:)`` uses less memory.
 ///
-/// Names and filenames are written into the part headers as given, so they must not contain
-/// `"` or line breaks.
+/// The form follows RFC 7578. In a part's header, `"`, CR and LF in a name or filename are
+/// percent-encoded as `%22`, `%0D` and `%0A`, as HTML forms do, and CR and LF are removed from a
+/// content type. A part can't add headers or end early this way.
+///
+/// To send several values under one name, such as a list of files, add a part for each with the
+/// same name. RFC 7578 section 4.3 replaces nested `multipart/mixed` parts with that.
 ///
 /// ## Topics
 ///
@@ -61,8 +65,7 @@ public struct MultipartForm: Sendable {
         ///
         /// ``MultipartForm/builder()`` does the same and reads better in a chain.
         public init() {
-            let uniqueID = UUID().uuidString.replacingOccurrences(of: "-", with: "")
-            boundary = "NetSkeinBoundary-\(uniqueID)"
+            boundary = MultipartForm.makeBoundary()
             parts = []
         }
     }
@@ -76,13 +79,16 @@ public struct MultipartForm: Sendable {
     /// ``builder()`` is simpler: it picks a boundary that can't appear in your data.
     ///
     /// - Parameters:
-    ///   - boundary: The line that separates parts. It must not appear in any part's body.
+    ///   - boundary: The line that separates parts. It must not appear in any part's body, and
+    ///     RFC 2046 limits it to 1 to 70 letters, digits, spaces and the characters
+    ///     `'()+_,-./:=?`, not ending in a space. A boundary that breaks these rules is replaced
+    ///     with a random one, because it would make the request invalid.
     ///   - parts: The parts, in the order they're sent.
     public init(
         boundary: String,
         parts: [Part]
     ) {
-        self.boundary = boundary
+        self.boundary = Self.isValid(boundary: boundary) ? boundary : Self.makeBoundary()
         self.parts = parts
     }
 
@@ -96,21 +102,7 @@ extension MultipartForm {
         var total = 0
         for part in parts {
             total += 4 + boundary.utf8.count  // "--" + boundary + "\r\n"
-
-            if let filename = part.filename {
-                // "Content-Disposition: form-data; name=\"\"; filename=\"\"\r\n"
-                // Fixed structural characters count is exactly 47
-                total += 54 + part.name.utf8.count + filename.utf8.count
-            } else {
-                // "Content-Disposition: form-data; name=\"\"\r\n"
-                // Fixed structural characters count is exactly 33
-                total += 41 + part.name.utf8.count
-            }
-
-            if let contentType = part.contentType {
-                total += 16 + contentType.utf8.count  // "Content-Type: ...\r\n"
-            }
-
+            total += Self.headers(of: part).utf8.count
             total += 2  // "\r\n" header and body part separator
             total += part.body.readableBytes  // Payload part size
             total += 2  // "\r\n"
@@ -129,20 +121,7 @@ extension MultipartForm {
         for part in parts {
             buffer.writeString("--\(boundary)\r\n")
 
-            if let filename = part.filename {
-                buffer.writeString(
-                    "Content-Disposition: form-data; name=\"\(part.name)\"; filename=\"\(filename)\"\r\n"
-                )
-            } else {
-                buffer.writeString(
-                    "Content-Disposition: form-data; name=\"\(part.name)\"\r\n"
-                )
-            }
-
-            if let contentType = part.contentType {
-                buffer.writeString("Content-Type: \(contentType)\r\n")
-            }
-
+            buffer.writeString(Self.headers(of: part))
             buffer.writeString("\r\n")
 
             if let slice = part.body.getSlice(
@@ -159,6 +138,68 @@ extension MultipartForm {
         buffer.writeString("--\(boundary)--\r\n")
 
         return buffer
+    }
+}
+
+// MARK: - RFC 7578 and RFC 2046
+
+extension MultipartForm {
+    /// The `Content-Type` header value for this form's body.
+    var contentTypeHeader: String {
+        let isToken = boundary.utf8.allSatisfy { Self.tokenCharacters.contains($0) }
+        return "multipart/form-data; boundary=" + (isToken ? boundary : "\"\(boundary)\"")
+    }
+
+    private static let tokenCharacters = Set(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&'*+-.^_`|~".utf8
+    )
+
+    /// RFC 2046 section 5.1.1: `bchars`, with a space allowed except at the end.
+    private static let boundaryCharacters = Set(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'()+_,-./:=? ".utf8
+    )
+
+    static func makeBoundary() -> String {
+        let uniqueID = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        return "NetSkeinBoundary-\(uniqueID)"
+    }
+
+    static func isValid(boundary: String) -> Bool {
+        (1...70).contains(boundary.utf8.count)
+            && boundary.utf8.last != UInt8(ascii: " ")
+            && boundary.utf8.allSatisfy { boundaryCharacters.contains($0) }
+    }
+
+    /// The header lines of `part`, each ending in CRLF, without the blank line after them.
+    static func headers(of part: Part) -> String {
+        var headers = "Content-Disposition: form-data; name=\"\(escaped(part.name))\""
+        if let filename = part.filename {
+            headers += "; filename=\"\(escaped(filename))\""
+        }
+        headers += "\r\n"
+        if let contentType = part.contentType {
+            headers += "Content-Type: \(withoutLineBreaks(contentType))\r\n"
+        }
+        return headers
+    }
+
+    /// RFC 7578 section 4.2 and the HTML rule it points to: `"`, CR and LF can't appear in a
+    /// quoted parameter, so they're percent-encoded.
+    private static func escaped(_ value: String) -> String {
+        var result = ""
+        for scalar in value.unicodeScalars {
+            switch scalar {
+            case "\"": result += "%22"
+            case "\r": result += "%0D"
+            case "\n": result += "%0A"
+            default: result.unicodeScalars.append(scalar)
+            }
+        }
+        return result
+    }
+
+    private static func withoutLineBreaks(_ value: String) -> String {
+        String(value.unicodeScalars.filter { $0 != "\r" && $0 != "\n" })
     }
 }
 
