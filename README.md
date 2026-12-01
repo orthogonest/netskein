@@ -138,6 +138,15 @@ let upload = try await client.post("https://api.example.com/videos")
     .file(atPath: "/path/to/video.mp4")
     .send()
 
+// Upload a file as part of a multipart form, still without loading it into memory.
+let form = MultipartForm.builder()
+    .text(name: "title", value: "Holiday")
+    .file(name: "video", contentType: "video/mp4", atPath: "/path/to/video.mp4")
+    .build()
+let uploaded = try await client.post("https://api.example.com/videos")
+    .multipart(form)
+    .send()
+
 // Download straight to disk, resuming if the connection drops.
 try await client.get("https://example.com/installer.dmg")
     .retry(.standard())
