@@ -7,7 +7,7 @@ struct CookieTests {
     private let now = Date(timeIntervalSince1970: 1_000_000)
 
     private func url(_ string: String) -> URL {
-        URL(string: string)!
+        testURL(string)
     }
 }
 

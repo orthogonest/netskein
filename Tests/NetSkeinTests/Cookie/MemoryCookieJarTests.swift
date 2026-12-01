@@ -4,7 +4,7 @@ import Testing
 @testable import NetSkein
 
 struct MemoryCookieJarTests {
-    private let url = URL(string: "https://api.example.com/v1/users")!
+    private let url = testURL("https://api.example.com/v1/users")
 
     private func cookie(
         _ name: String,
@@ -31,7 +31,7 @@ extension MemoryCookieJarTests {
         jar.store([cookie("a"), cookie("b", path: "/v2")], from: url)
 
         #expect(jar.cookies(for: url).map(\.name) == ["a"])
-        #expect(jar.cookies(for: URL(string: "https://other.com/")!).isEmpty)
+        #expect(jar.cookies(for: testURL("https://other.com/")).isEmpty)
     }
 
     @Test("MemoryCookieJarTests: Verifies a cookie with the same ID replaces the old one")

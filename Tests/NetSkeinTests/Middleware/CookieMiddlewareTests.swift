@@ -56,7 +56,7 @@ extension CookieMiddlewareTests {
         _ = try await client.get(profileURL).send()
 
         #expect(sentCookie.withLockedValue { $0 } == "session_id=token_123")
-        let stored = jar.cookies(for: URL(string: profileURL)!)
+        let stored = jar.cookies(for: testURL(profileURL))
         #expect(Set(stored.map(\.name)) == ["session_id", "user"])
     }
 
@@ -76,7 +76,7 @@ extension CookieMiddlewareTests {
         _ = try await client.get(profileURL).send()
 
         #expect(sentCookie.withLockedValue { $0 } == nil)
-        #expect(jar.cookies(for: URL(string: profileURL)!).isEmpty)
+        #expect(jar.cookies(for: testURL(profileURL)).isEmpty)
     }
 
     @Test("CookieMiddlewareTests: Verifies a secure cookie isn't sent over http")
@@ -223,6 +223,6 @@ extension CookieMiddlewareTests {
 
         #expect(response.status == .ok)
         #expect(sentHeaders.withLockedValue { $0 }.contains(name: "Cookie") == false)
-        #expect(jar.cookies(for: URL(string: profileURL)!).map(\.name) == ["session_id"])
+        #expect(jar.cookies(for: testURL(profileURL)).map(\.name) == ["session_id"])
     }
 }

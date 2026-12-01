@@ -5,18 +5,10 @@ import Testing
 
 struct SetCookieParserTests {
     private let now = Date(timeIntervalSince1970: 1_000_000)
-    private let url = URL(string: "https://api.example.com/v1/users")!
+    private let url = testURL("https://api.example.com/v1/users")
 
     private func parse(_ header: String, from url: URL? = nil) -> Cookie? {
         SetCookieParser.parse(header, from: url ?? self.url, at: now)
-    }
-
-    private func utc(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0) -> Date {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        return calendar.date(
-            from: DateComponents(year: year, month: month, day: day, hour: hour)
-        )!
     }
 }
 
@@ -72,7 +64,7 @@ extension SetCookieParserTests {
 
     @Test("SetCookieParserTests: Verifies a URL without a host stores nothing")
     func testURLWithoutHost() {
-        #expect(parse("id=1", from: URL(string: "/relative")!) == nil)
+        #expect(parse("id=1", from: testURL("/relative")) == nil)
     }
 }
 
@@ -140,7 +132,7 @@ extension SetCookieParserTests {
     )
     func testExpiresFormats(date: String) throws {
         let cookie = try #require(parse("id=1; Expires=\(date)"))
-        let expected = utc(1994, 11, 6, 8).addingTimeInterval(49 * 60 + 37)
+        let expected = testUTCDate(1994, 11, 6, 8).addingTimeInterval(49 * 60 + 37)
 
         #expect(cookie.expiresAt == expected)
     }
@@ -152,7 +144,7 @@ extension SetCookieParserTests {
     func testTwoDigitYears(year: String, expected: Int) throws {
         let cookie = try #require(parse("id=1; Expires=01 Jan \(year) 00:00:00 GMT"))
 
-        #expect(cookie.expiresAt == utc(expected, 1, 1))
+        #expect(cookie.expiresAt == testUTCDate(expected, 1, 1))
     }
 
     @Test(
@@ -215,7 +207,7 @@ extension SetCookieParserTests {
 
     @Test("SetCookieParserTests: Verifies an IP address host can't widen to a parent")
     func testIPAddressDomain() {
-        let url = URL(string: "http://10.0.0.1/")!
+        let url = testURL("http://10.0.0.1/")
 
         #expect(parse("id=1; Domain=0.0.1", from: url) == nil)
         #expect(parse("id=1; Domain=10.0.0.1", from: url)?.domain == "10.0.0.1")
