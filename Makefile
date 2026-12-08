@@ -1,4 +1,4 @@
-.PHONY: help build _building clean _cleaning test _testing test-linux coverage _prepare-cov docs docs-preview docs-preview-testing
+.PHONY: help build _building clean _cleaning test _testing test-linux build-watchos coverage _prepare-cov docs docs-preview docs-preview-testing
 
 # --- Colors ---
 
@@ -76,6 +76,18 @@ test-linux:
 	    find /work -mindepth 1 -maxdepth 1 ! -name .build -exec rm -rf {} + && \
 	    cd /src && tar --exclude=./.build --exclude=./Examples/.build --exclude=./.git -cf - . | (cd /work && tar -xf -) && \
 	    cd /work && swift test --parallel'
+
+# --- watchOS ---
+
+## Build for watchOS devices (arm64 and 32-bit arm64_32); tests do not run on watchOS
+build-watchos:
+	@echo "$(CYAN)>>> Building for watchOS...$(RESET)"
+	@xcodebuild build \
+	  -scheme NetSkein \
+	  -destination 'generic/platform=watchOS' \
+	  -derivedDataPath .build/watchos \
+	  -quiet
+	@echo "$(GREEN)>>> Success Building for watchOS$(RESET)"
 
 # --- Coverage ---
 

@@ -31,7 +31,6 @@ jobs:
               - "**/*.swift"
               - "Makefile"
               - "Package.swift"
-              - "Package.resolved"
               - ".swift-format"
               - ".pre-commit-config.yaml"
               - "Scripts/check-coverage.sh"
@@ -39,7 +38,6 @@ jobs:
             docs:
               - "Sources/**"
               - "Package.swift"
-              - "Package.resolved"
               - "Scripts/build-docs.sh"
               - ".github/workflows/pull-request.yml"
 
@@ -110,7 +108,7 @@ jobs:
             .build
           key: >
             ${{ runner.os }}-swiftpm-${{
-            hashFiles('**/Package.resolved') }}
+            hashFiles('Package.swift') }}
           restore-keys: ${{ runner.os }}-swiftpm-
 
       - name: Resolve Dependencies
@@ -130,6 +128,24 @@ jobs:
           chmod +x ./Scripts/check-coverage.sh
           ./Scripts/check-coverage.sh
 
+  watchos-build:
+    name: watchOS Build
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Verify Host Swift Version
+        run: swift --version
+
+      - name: Build for watchOS
+        run: |
+          xcodebuild build \
+            -scheme NetSkein \
+            -destination 'generic/platform=watchOS'
+
   linux-test:
     name: Linux Build + Tests (Swift ${{ matrix.swift }})
     needs: changes
@@ -137,7 +153,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        swift: ["6.2", "6.3"]
+        swift: ["6.2.0", "6.4"]
     container: swift:${{ matrix.swift }}
     env:
       SWIFT_CHANGED: ${{ needs.changes.outputs.swift }}
@@ -157,7 +173,7 @@ jobs:
           path: .build
           key: >
             linux-swift-${{ matrix.swift }}-${{
-            hashFiles('Package.resolved') }}
+            hashFiles('Package.swift') }}
           restore-keys: linux-swift-${{ matrix.swift }}-
 
       - name: Run Tests

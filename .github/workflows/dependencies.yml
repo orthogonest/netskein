@@ -1,0 +1,41 @@
+---
+name: Dependencies
+
+# Builds the package the way the Swift Package Index does: every dependency
+# resolves to its newest allowed version, on the oldest supported toolchain.
+# A new dependency release that breaks the build shows up here, before it
+# shows up on the package page.
+#
+# NetSkein is a library and does not commit Package.resolved, so pull requests
+# also resolve fresh. This weekly run covers the weeks with no pull request.
+# Run it by hand from the Actions tab to test a change to it.
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clean-resolve:
+    name: Clean Resolve (Swift ${{ matrix.swift }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        swift: ["6.2.0", "6.4"]
+    container: swift:${{ matrix.swift }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Verify Host Swift Version
+        run: swift --version
+
+      - name: Resolve Dependencies
+        run: swift package resolve
+
+      - name: Build
+        run: swift build

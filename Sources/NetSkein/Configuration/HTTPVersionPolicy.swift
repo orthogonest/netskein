@@ -3,7 +3,9 @@ import AsyncHTTPClient
 /// Which HTTP versions the client may use to talk to a server.
 ///
 /// Set with ``NetSkeinClientBuilder/httpVersion(_:)``.
-@nonexhaustive
+#if hasAttribute(nonexhaustive)
+    @nonexhaustive
+#endif
 public enum HTTPVersionPolicy: Sendable, Hashable {
     /// HTTP/2 when the server offers it over HTTPS, HTTP/1.1 otherwise. The default.
     ///
