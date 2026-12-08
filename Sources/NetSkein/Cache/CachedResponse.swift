@@ -164,7 +164,7 @@ extension CachedResponse {
     /// The response handed to the caller, with `Age` and `Cache-Status` set (RFC 9111 §5.1).
     func served(at now: Date, cacheStatus: String) -> HTTPClientResponse {
         var headers = headers
-        let age = min(max(0, Int(age(at: now))), CacheControl.maxDeltaSeconds)
+        let age = Int(min(max(0, age(at: now)), Double(CacheControl.maxDeltaSeconds)))
         headers.replaceOrAdd(name: "Age", value: "\(age)")
         headers.add(name: "Cache-Status", value: cacheStatus)
         return HTTPClientResponse(status: status, headers: headers, body: .bytes(body))

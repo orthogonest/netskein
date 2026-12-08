@@ -6,8 +6,11 @@ import NIOHTTP1
 /// Directive names are case-insensitive. When a directive appears more than once, the first
 /// occurrence wins.
 struct CacheControl {
-    /// The largest delta-seconds value a cache must handle (RFC 9111 §1.2.2).
-    static let maxDeltaSeconds = 2_147_483_648
+    /// The largest delta-seconds value a cache must handle: 2^31 (RFC 9111 §1.2.2).
+    ///
+    /// `Int` is 32 bits on watchOS devices, where 2^31 doesn't fit, so the value is one less
+    /// there. That is more than 68 years, so it makes no practical difference.
+    static let maxDeltaSeconds = Int(clamping: Int64(1) << 31)
 
     private var directives: [String: String?] = [:]
 
