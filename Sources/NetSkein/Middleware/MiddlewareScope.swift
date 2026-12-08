@@ -8,7 +8,9 @@
 ///     .using(IdempotencyKeyMiddleware(), per: .call)
 ///     .using(AuthMiddleware())  // per: .attempt
 /// ```
-@nonexhaustive
+#if hasAttribute(nonexhaustive)
+    @nonexhaustive
+#endif
 public enum MiddlewareScope: Sendable, Hashable {
     /// Runs once for the whole call, around all of its attempts.
     ///

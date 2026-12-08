@@ -46,7 +46,9 @@ public struct NetSkeinError: Error, Sendable {
     /// The category of a ``NetSkeinError``.
     ///
     /// New kinds may be added in future versions, so a `switch` over it needs a `default` case.
-    @nonexhaustive
+    #if hasAttribute(nonexhaustive)
+        @nonexhaustive
+    #endif
     public enum Kind: Equatable, Hashable, Sendable {
         /// No response arrived: the connection failed, DNS lookup or the TLS handshake failed, an
         /// attempt timed out, or the body was cut off while arriving.
