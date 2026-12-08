@@ -20,7 +20,6 @@ on:
       - "**/*.swift"
       - "Makefile"
       - "Package.swift"
-      - "Package.resolved"
       - ".swift-format"
       - "Scripts/check-coverage.sh"
       - ".github/workflows/ci.yml"
@@ -48,7 +47,7 @@ jobs:
             .build
           key: >
             ${{ runner.os }}-swiftpm-${{
-            hashFiles('**/Package.resolved') }}
+            hashFiles('Package.swift') }}
           restore-keys: ${{ runner.os }}-swiftpm-
 
       - name: Resolve Dependencies
