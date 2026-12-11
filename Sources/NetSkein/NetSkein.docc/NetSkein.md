@@ -29,7 +29,7 @@ try await client.shutdown()
 
 Every request throws a single error type, ``NetSkeinError``, so a `catch` block can tell a timeout from a bad status without casting.
 
-To test code that uses NetSkein without a network, add the `NetSkeinTesting` library to your test target.
+To test code that uses NetSkein without a network, add the `NetSkeinTesting` library to your test target. Its documentation is hosted separately: see the [NetSkeinTesting documentation](https://swiftpackageindex.com/orthogonest/netskein/documentation/netskeintesting).
 
 ## Topics
 
