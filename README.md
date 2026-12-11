@@ -127,7 +127,7 @@ try await client.shutdown()
 
 **Testing**
 
-- `NetSkeinTesting` builds clients that answer from stubs instead of the network, and records the requests they receive.
+- [`NetSkeinTesting`](https://swiftpackageindex.com/orthogonest/netskein/documentation/netskeintesting) builds clients that answer from stubs instead of the network, and records the requests they receive.
 - A test clock to control time for cache and circuit breaker tests.
 
 ## Usage
