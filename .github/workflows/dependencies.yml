@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        swift: ["6.2.0", "6.4"]
+        swift: ["6.2.3", "6.4"]
     container: swift:${{ matrix.swift }}
     steps:
       - name: Checkout repository

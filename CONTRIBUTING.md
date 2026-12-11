@@ -21,8 +21,8 @@ Ensure you have the required global environment manager installed on your machin
 - **Windows**: `winget install jdx.mise`
 
 > [!NOTE]
-> NetSkein relies on the official Swift Toolchain (Swift 6.2+).
-> On macOS, make sure your active Xcode or Command Line Tools version supports Swift 6.2 (Xcode 26 or later).
+> NetSkein relies on the official Swift Toolchain (Swift 6.2.3+).
+> On macOS, make sure your active Xcode or Command Line Tools version supports Swift 6.2.3 (Xcode 26.2 or later).
 
 ### 2. Initialize the Project Ecosystem
 
