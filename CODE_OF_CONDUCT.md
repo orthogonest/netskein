@@ -1,13 +1,13 @@
 # Code of Conduct
 
-## Our Pledge
+## 1. Our Pledge
 
 We, as members, contributors, and leaders, pledge to make participation in our community a harassment-free experience for everyone, regardless of age, body size, visible or invisible disability, ethnicity, sex characteristics, gender identity and expression, level of experience, education, socio-economic status, nationality, personal appearance, race, caste, color, religion, or sexual identity and orientation.
 
 We are committed to fostering an environment that respects and promotes the dignity, rights, and contributions of all individuals.
 Equal participation privileges are extended to everyone who participates in good faith and in accordance with this Covenant.
 
-## Encouraged Behaviors
+## 2. Encouraged Behaviors
 
 While recognizing differences in social norms, we all strive to meet our community's expectations for positive behavior.
 We also understand that our words and actions may be interpreted differently from what we intended based on culture, background, or native language.
@@ -22,7 +22,7 @@ With these considerations in mind, we agree to behave mindfully toward one anoth
 6. Committing to **repairing harm or negative impacts** when they occur.
 7. Behaving in other ways that promote and support **the well-being of our community**.
 
-## Restricted Behaviors
+## 3. Restricted Behaviors
 
 We agree to restrict the following behaviors within our community. Actions, threats, and the promotion of these behaviors constitute a violation of this Code of Conduct:
 
@@ -34,14 +34,14 @@ We agree to restrict the following behaviors within our community. Actions, thre
 6. **Endangerment:** Causing, encouraging, or threatening violence or other harm against any person or group.
 7. Behaving in other ways that **threaten the well-being** of our community.
 
-### Other Restrictions
+### 3.1 Other Restrictions
 
 1. **Misleading Identity:** Impersonating another person for any reason, or pretending to be someone else to evade enforcement actions.
 2. **Failure to Attribute Sources:** Failing to properly credit the source of the content you contribute.
 3. **Promotional Material:** Sharing marketing or other commercial content in a way that falls outside community norms.
 4. **Irresponsible Communication:** Failing to present content responsibly, including linking to or depicting other prohibited behaviors.
 
-## Reporting an Issue
+## 4. Reporting an Issue
 
 Tensions can occur between community members even when they try their best to collaborate.
 Not every conflict is a code of conduct violation.
@@ -50,7 +50,7 @@ However, when a violation incident occurs, it is important to report it immediat
 To report a possible violation confidentially, please open a private report through our [GitHub Security Advisories][security-report-ref] page.
 This ensure the report is 100% private and visible only to the repository maintainers.
 
-### How to Fill the Security Advisory Form
+### 4.1 How to Fill the Security Advisory Form
 
 Since the GitHub Security Advisory form is designed for software vulnerabilities, please map your Code of Conduct report onto the fields using the following guidelines:
 
@@ -61,7 +61,7 @@ Since the GitHub Security Advisory form is designed for software vulnerabilities
 5. **Impact**: List the community members or groups who are directly affected by this behavior.
 6. **Other Technical Fields** _(CVE, Affected Products, Severity, Weaknesses)_: You can safely leave these blank or at their default selections.
 
-### Report Content Template
+### 4.2 Report Content Template
 
 Please paste and complete this structure inside the **Details** field of your advisory:
 
@@ -79,16 +79,16 @@ Please paste and complete this structure inside the **Details** field of your ad
    - [What actions or resolutions do you feel are appropriate to restore the safety of the community?]
 ```
 
-### Conflict of Interest Clause
+### 4.3 Conflict of Interest Clause
 
 If the reported incident involves one of the administrators, leaders, or the moderator team responsible for enforcement, the member in question will be **immediately and fully recused** from the review, investigation, and decision-making process to ensure objectivity.
 
-### Investigation and Privacy
+### 4.4 Investigation and Privacy
 
 Community Moderators will investigate all reports of code of conduct violations by reviewing messages, logs, recordings, or interviewing witnesses.
 Moderators will keep investigative and enforcement actions as transparent as possible while prioritizing the safety and confidentiality of the reporter.
 
-## Addressing and Repairing Harm
+## 5. Addressing and Repairing Harm
 
 If an investigation finds that this Code of Conduct has been violated, the following enforcement ladder will be used to determine the best way to repair the adverse impacts:
 
@@ -112,12 +112,12 @@ If an investigation finds that this Code of Conduct has been violated, the follo
    - **Consequence:** Access to all community spaces, tools, and communication channels is permanently removed.
    - **Repair:** There is no possible repair for this level of violation.
 
-## Scope
+## 6. Scope
 
 This Code of Conduct applies in all community spaces and also applies when an individual officially represents the community in public spaces.
 Examples of representing the community include using an official email address, posting via official social media accounts, or acting as an appointed representative at online or offline events.
 
-## Attribution
+## 7. Attribution
 
 This Code of Conduct is adapted from the [Contributor Covenant][homepage], version 3.0, which is permanently available at [https://contributor-covenant.org][version].
 
