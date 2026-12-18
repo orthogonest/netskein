@@ -32,7 +32,7 @@ Add NetSkein to your `Package.swift`. Use `NetSkeinTesting` in your test targets
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/orthogonest/netskein", from: "0.1.0"),
+    .package(url: "https://github.com/orthogonest/netskein", from: "0.1.1"),
 ],
 targets: [
     .target(
