@@ -96,7 +96,7 @@ build-apple:
 	  xcodebuild build \
 	    -scheme NetSkein \
 	    -destination "generic/platform=$$platform" \
-	    -derivedDataPath ".build/apple-$$platform" \
+	    -derivedDataPath .build/apple \
 	    -quiet || exit 1; \
 	done
 	@echo "$(GREEN)>>> Success Building for Apple platforms$(RESET)"

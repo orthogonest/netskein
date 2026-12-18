@@ -129,10 +129,14 @@ jobs:
           ./Scripts/check-coverage.sh
 
   apple-build:
-    name: iOS + tvOS + watchOS + visionOS Build
+    name: (${{ matrix.platform }}) Build
     needs: changes
     if: needs.changes.outputs.swift == 'true'
     runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [iOS, tvOS, watchOS, visionOS]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -140,17 +144,23 @@ jobs:
       - name: Verify Host Swift Version
         run: swift --version
 
+      - name: Cache Apple build
+        uses: actions/cache@v6
+        with:
+          path: .build/apple
+          key: >
+            ${{ runner.os }}-apple-${{ matrix.platform }}-${{
+            hashFiles('Package.swift') }}
+          restore-keys: ${{ runner.os }}-apple-${{ matrix.platform }}-
+
       # Tests run on macOS. The other platforms are build-only. watchOS has a
       # 32-bit `Int`, so it catches overflow bugs the 64-bit platforms cannot.
-      - name: Build for iOS, tvOS, watchOS and visionOS
+      - name: Build for ${{ matrix.platform }}
         run: |
-          for platform in iOS tvOS watchOS visionOS; do
-            echo "::group::Build for $platform"
-            xcodebuild build \
-              -scheme NetSkein \
-              -destination "generic/platform=$platform"
-            echo "::endgroup::"
-          done
+          xcodebuild build \
+            -scheme NetSkein \
+            -destination "generic/platform=${{ matrix.platform }}" \
+            -derivedDataPath .build/apple
 
   linux-test:
     name: Linux Build + Tests (Swift ${{ matrix.swift }})
