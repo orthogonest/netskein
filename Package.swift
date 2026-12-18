@@ -3,7 +3,9 @@ import PackageDescription
 
 let package = Package(
     name: "netskein",
-    platforms: [.macOS(.v12), .iOS(.v15), .tvOS(.v15), .watchOS(.v8), .macCatalyst(.v15)],
+    platforms: [
+        .macOS(.v12), .iOS(.v15), .tvOS(.v15), .watchOS(.v8), .visionOS(.v1), .macCatalyst(.v15),
+    ],
     products: [
         .library(name: "NetSkein", targets: ["NetSkein"]),
         .library(name: "NetSkeinTesting", targets: ["NetSkeinTesting"]),
