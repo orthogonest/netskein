@@ -1,4 +1,4 @@
-.PHONY: help build _building clean _cleaning test _testing test-linux build-watchos coverage _prepare-cov docs docs-preview docs-preview-testing
+.PHONY: help build _building clean _cleaning test _testing test-linux build-apple build-watchos coverage _prepare-cov docs docs-preview docs-preview-testing
 
 # --- Colors ---
 
@@ -88,6 +88,18 @@ build-watchos:
 	  -derivedDataPath .build/watchos \
 	  -quiet
 	@echo "$(GREEN)>>> Success Building for watchOS$(RESET)"
+
+## Build for iOS, tvOS, watchOS and visionOS devices, as CI does; tests run on macOS only
+build-apple:
+	@for platform in iOS tvOS watchOS visionOS; do \
+	  echo "$(CYAN)>>> Building for $$platform...$(RESET)"; \
+	  xcodebuild build \
+	    -scheme NetSkein \
+	    -destination "generic/platform=$$platform" \
+	    -derivedDataPath ".build/apple-$$platform" \
+	    -quiet || exit 1; \
+	done
+	@echo "$(GREEN)>>> Success Building for Apple platforms$(RESET)"
 
 # --- Coverage ---
 

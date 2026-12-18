@@ -3,7 +3,7 @@
 [![CI](https://github.com/orthogonest/netskein/actions/workflows/ci.yml/badge.svg)](https://github.com/orthogonest/netskein/actions/workflows/ci.yml)
 [![Coverage ≥ 90%](https://img.shields.io/badge/coverage-%E2%89%A590%25-brightgreen)](https://github.com/orthogonest/netskein/actions/workflows/ci.yml)
 [![Swift 6.2.3+](https://img.shields.io/badge/Swift-6.2.3+-F05138?logo=swift&logoColor=white)](https://swift.org)
-[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20iOS%20%7C%20tvOS%20%7C%20watchOS%20%7C%20Linux-lightgrey)](#requirements)
+[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20iOS%20%7C%20tvOS%20%7C%20watchOS%20%7C%20visionOS%20%7C%20Linux-lightgrey)](#requirements)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20%2F%20MIT-blue)](#license)
 
 An async HTTP client for Swift 6, built on [AsyncHTTPClient](https://github.com/swift-server/async-http-client).
@@ -22,9 +22,9 @@ NetSkein gives you a fluent request builder, typed errors, retries, caching, mid
 ## Requirements
 
 - Swift 6.2.3 or later (Xcode 26.2 or later on Apple platforms)
-- macOS 12, iOS 15, tvOS 15, watchOS 8, Mac Catalyst 15, or Linux
+- macOS 12, iOS 15, tvOS 15, watchOS 8, visionOS 1, Mac Catalyst 15, or Linux
 
-NetSkein is tested on macOS and Linux. The other platforms are supported by the package but not yet verified on devices, and reports are welcome.
+CI runs the tests on macOS and Linux, and builds the package for iOS, tvOS, watchOS and visionOS.
 
 ## Installation
 
@@ -99,7 +99,7 @@ try await client.shutdown()
 **Resilience**
 
 - Timeouts for connecting, reading and writing, for each attempt, and for the whole call including retries.
-- Retries with exponential backoff and jitter, honouring `Retry-After`. Off by default; non-idempotent methods are not retried unless you allow it.
+- Retries with exponential backoff and jitter, honouring `Retry-After`. Off by default, non-idempotent methods are not retried unless you allow it.
 - A circuit breaker that fails fast while a server keeps failing.
 
 **Caching**
@@ -213,7 +213,7 @@ let cache = HTTPCache(
 )
 ```
 
-Only `send()` uses the cache; `stream()`, `lines()` and `download(toFileAtPath:)` always go to the network.
+Only `send()` uses the cache. `stream()`, `lines()` and `download(toFileAtPath:)` always go to the network.
 
 ### Cookies
 

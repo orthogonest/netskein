@@ -83,7 +83,7 @@ Every public declaration needs a doc comment:
 - **Defaults**: write them as `(default: Value)`, in human units rather than code, such as `(default: 30 seconds)` or `(default: 10 MiB)`. Link a symbol when the default is one, such as `(default: ``RetryPolicy/disabled``)`. State it once: in the parameter line for a parameter's default, otherwise in the summary. Explain what `nil` means separately, such as "`nil` removes the limit".
 - **Parameters**: every function and initializer that takes arguments documents each one, with `- Parameter name:` for one argument or `- Parameters:` for several.
 - **Returns**: every function that returns a value has `- Returns:`. Fluent methods say what the copy holds, such as "A copy of the request with the header set."
-- **Throws**: every throwing function has `- Throws:`, naming the ``NetSkeinError/Kind`` thrown and when.
+- **Throws**: every throwing function has `- Throws:`, naming the `NetSkeinError/Kind` thrown and when.
 - **Punctuation**: write the way people write prose. Prefer a period or a comma to a semicolon, and split two complete thoughts into two sentences rather than joining them with a comma. Semicolons belong only where the syntax being described uses them, such as `text/plain; charset=utf-8`.
 - **Links**: refer to other symbols with double backticks, such as ` ``NetSkeinRequest/send()`` `, so DocC checks that they exist.
 

@@ -38,7 +38,7 @@ Because middleware runs in the order it is added, the curl logger sees the reque
 A guided tour of the HTTP cache against `https://httpbin.org`, in eight steps. Each step sends a few requests and prints the `Cache-Status` header NetSkein adds to every response, so you can see what the cache did:
 
 1. **Freshness:** `Cache-Control: max-age=60` lets the cache answer alone (`hit`), with `Age` showing how old the copy is.
-2. **Validation:** a response with an `ETag` but no `max-age` is revalidated with `If-None-Match`; the server's `304 Not Modified` lets the cache reuse its stored body (`fwd=stale; fwd-status=304; stored`).
+2. **Validation:** a response with an `ETag` but no `max-age` is revalidated with `If-None-Match`. The server's `304 Not Modified` lets the cache reuse its stored body (`fwd=stale; fwd-status=304; stored`).
 3. **Server restrictions:** `no-store` responses are never stored.
 4. **Client requests:** `.cachePolicy(.reloadIgnoringCache)`, as on pull-to-refresh, checks with the server despite a fresh copy.
 5. **Variants:** `Vary: Accept-Language` keeps one copy per language (`fwd=vary-miss` for a new one).
