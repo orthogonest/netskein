@@ -129,7 +129,7 @@ jobs:
           ./Scripts/check-coverage.sh
 
   apple-build:
-    name: (${{ matrix.platform }}) Build
+    name: ${{ matrix.platform }} Build
     needs: changes
     if: needs.changes.outputs.swift == 'true'
     runs-on: macos-latest
