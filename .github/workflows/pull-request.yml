@@ -131,20 +131,24 @@ jobs:
   apple-build:
     name: ${{ matrix.platform }} Build
     needs: changes
-    if: needs.changes.outputs.swift == 'true'
     runs-on: macos-latest
     strategy:
       fail-fast: false
       matrix:
         platform: [iOS, tvOS, watchOS, visionOS]
+    env:
+      SWIFT_CHANGED: ${{ needs.changes.outputs.swift }}
     steps:
       - name: Checkout repository
+        if: env.SWIFT_CHANGED == 'true'
         uses: actions/checkout@v7
 
       - name: Verify Host Swift Version
+        if: env.SWIFT_CHANGED == 'true'
         run: swift --version
 
       - name: Cache Apple build
+        if: env.SWIFT_CHANGED == 'true'
         uses: actions/cache@v6
         with:
           path: .build/apple
@@ -156,6 +160,7 @@ jobs:
       # Tests run on macOS. The other platforms are build-only. watchOS has a
       # 32-bit `Int`, so it catches overflow bugs the 64-bit platforms cannot.
       - name: Build for ${{ matrix.platform }}
+        if: env.SWIFT_CHANGED == 'true'
         run: |
           xcodebuild build \
             -scheme NetSkein \
@@ -165,7 +170,6 @@ jobs:
   linux-test:
     name: Linux Build + Tests (Swift ${{ matrix.swift }})
     needs: changes
-    if: needs.changes.outputs.swift == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
